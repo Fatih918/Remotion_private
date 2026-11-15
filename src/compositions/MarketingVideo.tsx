@@ -24,7 +24,6 @@ const TOTAL_FRAMES = Object.values(SECTIONS).reduce(
 const slideStyle = (
   backgroundColor: string,
   textColor: string,
-  accentColor: string,
 ): CSSProperties => ({
   backgroundColor,
   color: textColor,
@@ -90,7 +89,7 @@ const Slide = ({
   return (
     <AbsoluteFill
       style={{
-        ...slideStyle(backgroundColor, textColor, accentColor),
+        ...slideStyle(backgroundColor, textColor),
         opacity,
         transform: `translateY(${translateY}px)`,
       }}
