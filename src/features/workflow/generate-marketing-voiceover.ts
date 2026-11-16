@@ -1,24 +1,27 @@
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { marketingVideoSchema } from "../../schemas/marketing";
-import { EdgeTtsProvider } from "../voiceover/EdgeTtsProvider";
+import { ElevenLabsProvider } from "../voiceover/ElevenLabsProvider";
 
 type CliOptions = {
   input: string;
   output: string;
-  voice: string;
-  pythonCommand: string;
+  voiceId: string;
+  modelId: string;
 };
 
 const usage = `Usage:
-  npm run generate:voiceover -- --input <script.json> [options]
+  npm run generate:voiceover -- --input <script.json> --voice-id <voice-id> [options]
 
 Options:
   --input <path>       Generated marketing script JSON (required)
-  --output <path>      MP3 output path (default: out/marketing-voiceover.mp3)
-  --voice <name>       Edge TTS voice (default: id-ID-GadisNeural)
-  --python <command>   Python executable (default: python)
+  --output <path>      MP3 output path (default: public/voiceover/marketing-voiceover.mp3)
+  --voice-id <id>      ElevenLabs voice ID (required)
+  --model <name>       ElevenLabs model (default: eleven_multilingual_v2)
   --help               Show this help
+
+Environment:
+  ELEVENLABS_API_KEY   Required API key; keep it out of source control
 `;
 
 const parseArguments = (args: string[]): CliOptions | null => {
@@ -32,7 +35,7 @@ const parseArguments = (args: string[]): CliOptions | null => {
       return null;
     }
 
-    if (!["--input", "--output", "--voice", "--python"].includes(argument)) {
+    if (!["--input", "--output", "--voice-id", "--model"].includes(argument)) {
       throw new Error(`Unknown option: ${argument}\n\n${usage}`);
     }
 
@@ -47,16 +50,19 @@ const parseArguments = (args: string[]): CliOptions | null => {
   }
 
   const input = values.get("--input");
+  const voiceId = values.get("--voice-id");
 
-  if (!input) {
-    throw new Error(`The --input option is required.\n\n${usage}`);
+  if (!input || !voiceId) {
+    throw new Error(`Both --input and --voice-id are required.\n\n${usage}`);
   }
 
   return {
     input,
-    output: values.get("--output") ?? "out/marketing-voiceover.mp3",
-    voice: values.get("--voice") ?? "id-ID-GadisNeural",
-    pythonCommand: values.get("--python") ?? "python",
+    output:
+      values.get("--output") ??
+      "public/voiceover/marketing-voiceover.mp3",
+    voiceId,
+    modelId: values.get("--model") ?? "eleven_multilingual_v2",
   };
 };
 
@@ -76,6 +82,14 @@ const main = async () => {
 
   if (!options) {
     return;
+  }
+
+  const apiKey = process.env.ELEVENLABS_API_KEY;
+
+  if (!apiKey) {
+    throw new Error(
+      "ELEVENLABS_API_KEY is not set. Configure it in your local environment.",
+    );
   }
 
   const inputPath = resolve(options.input);
@@ -98,9 +112,10 @@ const main = async () => {
   }
 
   const script = marketingVideoSchema.parse(parsedScript);
-  const provider = new EdgeTtsProvider({
-    pythonCommand: options.pythonCommand,
-    voice: options.voice,
+  const provider = new ElevenLabsProvider({
+    apiKey,
+    voiceId: options.voiceId,
+    modelId: options.modelId,
   });
 
   await provider.synthesize({
@@ -109,7 +124,7 @@ const main = async () => {
   });
 
   console.log("Marketing voice-over generated successfully.");
-  console.log(`Voice: ${options.voice}`);
+  console.log(`Model: ${options.modelId}`);
   console.log(`Output: ${outputPath}`);
 };
 
