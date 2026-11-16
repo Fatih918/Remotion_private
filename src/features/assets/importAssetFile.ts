@@ -60,7 +60,7 @@ export async function importAssetFile(
   }
 
   const timestamp = (options.now ?? new Date()).toISOString();
-  return assetRecordSchema.parse({
+  const record = assetRecordSchema.parse({
     id,
     kind: scannedFile.kind,
     fileName: scannedFile.fileName,
@@ -77,7 +77,6 @@ export async function importAssetFile(
     createdAt: timestamp,
     updatedAt: timestamp,
   });
-}
 
   await mkdir(path.dirname(destination), { recursive: true });
   const temporaryDestination = `${destination}.tmp`;
@@ -97,3 +96,5 @@ export async function importAssetFile(
     throw error;
   }
 
+  return record;
+}
