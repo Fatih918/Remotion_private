@@ -1,48 +1,47 @@
 # Voice-over generation
 
-The voice-over workflow converts a validated marketing script JSON file into an MP3 artifact. It runs before Remotion rendering; compositions should consume the finished audio file and must not invoke TTS.
+The voice-over workflow converts a validated marketing script JSON file into an MP3 artifact using ElevenLabs. It runs before Remotion rendering; compositions should consume the finished audio file and must not invoke TTS.
 
-## Install Edge TTS
+## Configure the API key
 
-Install the Python package in the environment used by this project:
+Create an API key in your ElevenLabs account, then set it in the local PowerShell session. Do not commit the key or place it in a JSON brief.
 
 ```powershell
-python -m pip install edge-tts
+$env:ELEVENLABS_API_KEY = "your-api-key"
 ```
-
-If the `python` command does not point to the intended Python installation, pass its executable with `--python`.
 
 ## Generate audio
 
-First generate a script using the existing workflow:
+Generate a script using the existing workflow:
 
 ```powershell
 npm run generate:script -- --input examples/marketing-brief.example.json
 ```
 
-Then generate the voice-over:
+Then generate the voice-over. You must supply the voice ID from your ElevenLabs account:
 
 ```powershell
-npm run generate:voiceover -- --input out/generated-marketing-script.json
+npm run generate:voiceover -- --input out/generated-marketing-script.json --voice-id <voice-id>
 ```
 
 Defaults:
-- Output: `out/marketing-voiceover.mp3`
-- Indonesian voice: `id-ID-GadisNeural`
-- Python executable: `python`
+- Output: `public/voiceover/marketing-voiceover.mp3`
+- Model: `eleven_multilingual_v2`
+- Format: MP3
 
-Choose another installed Edge TTS voice when needed:
+Override the output path or model when needed:
 
 ```powershell
-npm run generate:voiceover -- --input out/generated-marketing-script.json --voice id-ID-ArdiNeural
+npm run generate:voiceover -- --input out/generated-marketing-script.json --voice-id <voice-id> --output public/voiceover/campaign-01.mp3 --model eleven_multilingual_v2
 ```
 
-The generated narration follows this order: hook, problem, solution, benefits, and call to action. The CLI validates the input against the marketing video schema before invoking TTS.
+The generated narration follows this order: hook, problem, solution, benefits, and call to action. The CLI validates the input against the marketing video schema before calling ElevenLabs.
 
 ## Architecture
 
 - `TextToSpeechProvider` is the provider boundary.
-- `EdgeTtsProvider` is the Edge TTS adapter.
+- `ElevenLabsProvider` is the ElevenLabs adapter.
 - The CLI owns file input, validation, narration assembly, and output selection.
-- Provider execution is injectable for deterministic tests.
+- API keys are read from `ELEVENLABS_API_KEY`; they are never stored in source files.
+- Provider requests are injectable for deterministic tests.
 - The audio file is a build artifact; it is not generated during Remotion preview or render.
