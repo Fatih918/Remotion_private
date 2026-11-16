@@ -1,8 +1,77 @@
-import { Composition, Folder } from "remotion";
+import { Input, ALL_FORMATS, UrlSource } from "mediabunny";
+import {
+  Composition,
+  Folder,
+  staticFile,
+} from "remotion";
+import type { CalculateMetadataFunction } from "remotion";
 import { HelloWorld } from "./HelloWorld";
 import { Logo } from "./HelloWorld/Logo";
 import { Title } from "./HelloWorld/Title";
-import { MarketingVideo } from "./compositions/MarketingVideo";
+import {
+  MARKETING_VIDEO_DURATION_IN_FRAMES,
+  MarketingVideo,
+} from "./compositions/MarketingVideo";
+import type { MarketingVideoProps } from "./schemas/marketing";
+
+const VOICEOVER_FPS = 30;
+
+const getAudioDuration = async (publicPath: string): Promise<number> => {
+  const input = new Input({
+    formats: ALL_FORMATS,
+    source: new UrlSource(staticFile(publicPath)),
+  });
+
+  try {
+    const duration = await input.computeDuration();
+
+    if (!Number.isFinite(duration) || duration <= 0) {
+      throw new Error(`Invalid voice-over duration for ${publicPath}.`);
+    }
+
+    return duration;
+  } finally {
+    input.dispose();
+  }
+};
+
+const calculateMarketingVideoMetadata: CalculateMetadataFunction<
+  MarketingVideoProps
+> = async ({ props }) => {
+  if (!props.voiceover) {
+    return {
+      durationInFrames: MARKETING_VIDEO_DURATION_IN_FRAMES,
+    };
+  }
+
+  const [hook, problem, solution, benefits, callToAction] = await Promise.all([
+    getAudioDuration(props.voiceover.hook),
+    getAudioDuration(props.voiceover.problem),
+    getAudioDuration(props.voiceover.solution),
+    getAudioDuration(props.voiceover.benefits),
+    getAudioDuration(props.voiceover.callToAction),
+  ]);
+
+  const voiceoverDurationsInFrames = {
+    hook: Math.ceil(hook * VOICEOVER_FPS),
+    problem: Math.ceil(problem * VOICEOVER_FPS),
+    solution: Math.ceil(solution * VOICEOVER_FPS),
+    benefits: Math.ceil(benefits * VOICEOVER_FPS),
+    callToAction: Math.ceil(callToAction * VOICEOVER_FPS),
+  };
+
+  const durationInFrames = Object.values(
+    voiceoverDurationsInFrames,
+  ).reduce((total, duration) => total + duration, 0);
+
+  return {
+    durationInFrames,
+    props: {
+      ...props,
+      voiceoverDurationsInFrames,
+    },
+  };
+};
 
 // Each <Composition> is an entry in the sidebar!
 
@@ -12,10 +81,11 @@ export const RemotionRoot: React.FC = () => {
       <Composition
         id="MarketingVideo"
         component={MarketingVideo}
-        durationInFrames={1350}
-        fps={30}
+        durationInFrames={MARKETING_VIDEO_DURATION_IN_FRAMES}
+        fps={VOICEOVER_FPS}
         width={720}
         height={1280}
+        calculateMetadata={calculateMarketingVideoMetadata}
         defaultProps={{
           brandName: "Your Brand",
           productName: "Your Product",
@@ -72,7 +142,6 @@ export const RemotionRoot: React.FC = () => {
           titleColor: "#000000",
         }}
       />
-
     </>
   );
 };

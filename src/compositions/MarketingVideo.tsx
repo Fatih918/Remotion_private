@@ -1,22 +1,24 @@
+import { Audio } from "@remotion/media";
 import {
   AbsoluteFill,
   Sequence,
   interpolate,
+  staticFile,
   useCurrentFrame,
 } from "remotion";
 import type { CSSProperties } from "react";
 import type { MarketingVideoProps } from "../schemas/marketing";
 
 const FPS = 30;
-const SECTIONS = {
+const DEFAULT_SECTION_DURATIONS = {
   hook: 5 * FPS,
   problem: 10 * FPS,
   solution: 12 * FPS,
   benefits: 10 * FPS,
-  cta: 8 * FPS,
+  callToAction: 8 * FPS,
 } as const;
 
-const TOTAL_FRAMES = Object.values(SECTIONS).reduce(
+const DEFAULT_TOTAL_FRAMES = Object.values(DEFAULT_SECTION_DURATIONS).reduce(
   (total, duration) => total + duration,
   0,
 );
@@ -129,16 +131,34 @@ export const MarketingVideo = (props: MarketingVideoProps) => {
     accentColor,
     backgroundColor,
     textColor,
+    voiceover,
+    voiceoverDurationsInFrames,
   } = props;
 
-  const problemStart = SECTIONS.hook;
-  const solutionStart = problemStart + SECTIONS.problem;
-  const benefitsStart = solutionStart + SECTIONS.solution;
-  const ctaStart = benefitsStart + SECTIONS.benefits;
+  const durations = {
+    hook: voiceoverDurationsInFrames?.hook ?? DEFAULT_SECTION_DURATIONS.hook,
+    problem:
+      voiceoverDurationsInFrames?.problem ??
+      DEFAULT_SECTION_DURATIONS.problem,
+    solution:
+      voiceoverDurationsInFrames?.solution ??
+      DEFAULT_SECTION_DURATIONS.solution,
+    benefits:
+      voiceoverDurationsInFrames?.benefits ??
+      DEFAULT_SECTION_DURATIONS.benefits,
+    callToAction:
+      voiceoverDurationsInFrames?.callToAction ??
+      DEFAULT_SECTION_DURATIONS.callToAction,
+  };
+
+  const problemStart = durations.hook;
+  const solutionStart = problemStart + durations.problem;
+  const benefitsStart = solutionStart + durations.solution;
+  const callToActionStart = benefitsStart + durations.benefits;
 
   return (
     <AbsoluteFill style={{ backgroundColor }}>
-      <Sequence durationInFrames={SECTIONS.hook}>
+      <Sequence durationInFrames={durations.hook}>
         <Slide
           brandName={brandName}
           eyebrow={productName}
@@ -147,8 +167,11 @@ export const MarketingVideo = (props: MarketingVideoProps) => {
           textColor={textColor}
           accentColor={accentColor}
         />
+        {voiceover?.hook ? (
+          <Audio src={staticFile(voiceover.hook)} />
+        ) : null}
       </Sequence>
-      <Sequence from={problemStart} durationInFrames={SECTIONS.problem}>
+      <Sequence from={problemStart} durationInFrames={durations.problem}>
         <Slide
           brandName={brandName}
           eyebrow="The problem"
@@ -157,8 +180,11 @@ export const MarketingVideo = (props: MarketingVideoProps) => {
           textColor={textColor}
           accentColor={accentColor}
         />
+        {voiceover?.problem ? (
+          <Audio src={staticFile(voiceover.problem)} />
+        ) : null}
       </Sequence>
-      <Sequence from={solutionStart} durationInFrames={SECTIONS.solution}>
+      <Sequence from={solutionStart} durationInFrames={durations.solution}>
         <Slide
           brandName={brandName}
           eyebrow="Meet the solution"
@@ -168,8 +194,11 @@ export const MarketingVideo = (props: MarketingVideoProps) => {
           textColor={textColor}
           accentColor={accentColor}
         />
+        {voiceover?.solution ? (
+          <Audio src={staticFile(voiceover.solution)} />
+        ) : null}
       </Sequence>
-      <Sequence from={benefitsStart} durationInFrames={SECTIONS.benefits}>
+      <Sequence from={benefitsStart} durationInFrames={durations.benefits}>
         <Slide
           brandName={brandName}
           eyebrow="Why choose us"
@@ -179,8 +208,14 @@ export const MarketingVideo = (props: MarketingVideoProps) => {
           textColor={textColor}
           accentColor={accentColor}
         />
+        {voiceover?.benefits ? (
+          <Audio src={staticFile(voiceover.benefits)} />
+        ) : null}
       </Sequence>
-      <Sequence from={ctaStart} durationInFrames={SECTIONS.cta}>
+      <Sequence
+        from={callToActionStart}
+        durationInFrames={durations.callToAction}
+      >
         <Slide
           brandName={brandName}
           eyebrow="Take action"
@@ -191,9 +226,12 @@ export const MarketingVideo = (props: MarketingVideoProps) => {
           accentColor={textColor}
           footer={brandName}
         />
+        {voiceover?.callToAction ? (
+          <Audio src={staticFile(voiceover.callToAction)} />
+        ) : null}
       </Sequence>
     </AbsoluteFill>
   );
 };
 
-export const MARKETING_VIDEO_DURATION_IN_FRAMES = TOTAL_FRAMES;
+export const MARKETING_VIDEO_DURATION_IN_FRAMES = DEFAULT_TOTAL_FRAMES;

@@ -1,5 +1,21 @@
 import { z } from "zod";
 
+const voiceoverFilesSchema = z.object({
+  hook: z.string().min(1),
+  problem: z.string().min(1),
+  solution: z.string().min(1),
+  benefits: z.string().min(1),
+  callToAction: z.string().min(1),
+});
+
+const voiceoverDurationsSchema = z.object({
+  hook: z.number().int().positive(),
+  problem: z.number().int().positive(),
+  solution: z.number().int().positive(),
+  benefits: z.number().int().positive(),
+  callToAction: z.number().int().positive(),
+});
+
 export const marketingVideoSchema = z.object({
   brandName: z.string().min(1).max(60),
   productName: z.string().min(1).max(100),
@@ -12,6 +28,8 @@ export const marketingVideoSchema = z.object({
   accentColor: z.string().regex(/^#[0-9A-Fa-f]{6}$/),
   backgroundColor: z.string().regex(/^#[0-9A-Fa-f]{6}$/),
   textColor: z.string().regex(/^#[0-9A-Fa-f]{6}$/),
+  voiceover: voiceoverFilesSchema.optional(),
+  voiceoverDurationsInFrames: voiceoverDurationsSchema.optional(),
 });
 
 export type MarketingVideoProps = z.infer<typeof marketingVideoSchema>;
