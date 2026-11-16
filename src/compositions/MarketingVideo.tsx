@@ -138,7 +138,7 @@ export const MarketingVideo = (props: MarketingVideoProps) => {
 
   return (
     <AbsoluteFill style={{ backgroundColor }}>
-      <Sequence from={0} durationInFrames={SECTIONS.hook}>
+      <Sequence durationInFrames={SECTIONS.hook}>
         <Slide
           brandName={brandName}
           eyebrow={productName}
