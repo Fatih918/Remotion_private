@@ -105,7 +105,23 @@ export const assetRecordSchema = z
       });
     }
 
-    if (asset.source.type === "stock" && !asset.source.url) {\n      context.addIssue({\n        code: "custom",\n        path: ["source", "url"],\n        message: "Stock assets must include their source URL.",\n      });\n    }\n\n    if (asset.license.status === "verified" && !asset.license.name) {\n      context.addIssue({\n        code: "custom",\n        path: ["license", "name"],\n        message: "Verified licenses must include a license or ownership label.",\n      });\n    }\n\n    const expectedMimePrefix = {
+    if (asset.source.type === "stock" && !asset.source.url) {
+      context.addIssue({
+        code: "custom",
+        path: ["source", "url"],
+        message: "Stock assets must include their source URL.",
+      });
+    }
+
+    if (asset.license.status === "verified" && !asset.license.name) {
+      context.addIssue({
+        code: "custom",
+        path: ["license", "name"],
+        message: "Verified licenses must include a license or ownership label.",
+      });
+    }
+
+    const expectedMimePrefix = {
       image: "image/",
       video: "video/",
       audio: "audio/",
