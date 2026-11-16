@@ -1,27 +1,26 @@
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { marketingVideoSchema } from "../../schemas/marketing";
-import { ElevenLabsProvider } from "../voiceover/ElevenLabsProvider";
+import { EdgeTTSProvider } from "../voiceover/EdgeTTSProvider";
 
 type CliOptions = {
   input: string;
   output: string;
-  voiceId: string;
-  modelId: string;
+  voice: string;
+  lang: string;
 };
 
 const usage = `Usage:
-  npm run generate:voiceover -- --input <script.json> --voice-id <voice-id> [options]
+  npm run generate:voiceover -- --input <script.json> [options]
 
 Options:
   --input <path>       Generated marketing script JSON (required)
   --output <path>      MP3 output path (default: public/voiceover/marketing-voiceover.mp3)
-  --voice-id <id>      ElevenLabs voice ID (required)
-  --model <name>       ElevenLabs model (default: eleven_multilingual_v2)
+  --voice <name>       Edge TTS voice (default: id-ID-ArdiNeural)
+  --lang <locale>      Voice locale (default: id-ID)
   --help               Show this help
 
-Environment:
-  ELEVENLABS_API_KEY   Required API key; keep it out of source control
+No API key is required. Edge TTS uses Microsoft's online speech service, so an internet connection is required.
 `;
 
 const parseArguments = (args: string[]): CliOptions | null => {
@@ -35,7 +34,7 @@ const parseArguments = (args: string[]): CliOptions | null => {
       return null;
     }
 
-    if (!["--input", "--output", "--voice-id", "--model"].includes(argument)) {
+    if (!["--input", "--output", "--voice", "--lang"].includes(argument)) {
       throw new Error(`Unknown option: ${argument}\n\n${usage}`);
     }
 
@@ -50,10 +49,9 @@ const parseArguments = (args: string[]): CliOptions | null => {
   }
 
   const input = values.get("--input");
-  const voiceId = values.get("--voice-id");
 
-  if (!input || !voiceId) {
-    throw new Error(`Both --input and --voice-id are required.\n\n${usage}`);
+  if (!input) {
+    throw new Error(`--input is required.\n\n${usage}`);
   }
 
   return {
@@ -61,8 +59,8 @@ const parseArguments = (args: string[]): CliOptions | null => {
     output:
       values.get("--output") ??
       "public/voiceover/marketing-voiceover.mp3",
-    voiceId,
-    modelId: values.get("--model") ?? "eleven_multilingual_v2",
+    voice: values.get("--voice") ?? "id-ID-ArdiNeural",
+    lang: values.get("--lang") ?? "id-ID",
   };
 };
 
@@ -82,14 +80,6 @@ const main = async () => {
 
   if (!options) {
     return;
-  }
-
-  const apiKey = process.env.ELEVENLABS_API_KEY;
-
-  if (!apiKey) {
-    throw new Error(
-      "ELEVENLABS_API_KEY is not set. Configure it in your local environment.",
-    );
   }
 
   const inputPath = resolve(options.input);
@@ -112,10 +102,9 @@ const main = async () => {
   }
 
   const script = marketingVideoSchema.parse(parsedScript);
-  const provider = new ElevenLabsProvider({
-    apiKey,
-    voiceId: options.voiceId,
-    modelId: options.modelId,
+  const provider = new EdgeTTSProvider({
+    voice: options.voice,
+    lang: options.lang,
   });
 
   await provider.synthesize({
@@ -124,7 +113,8 @@ const main = async () => {
   });
 
   console.log("Marketing voice-over generated successfully.");
-  console.log(`Model: ${options.modelId}`);
+  console.log("Provider: Edge TTS");
+  console.log(`Voice: ${options.voice} (${options.lang})`);
   console.log(`Output: ${outputPath}`);
 };
 
