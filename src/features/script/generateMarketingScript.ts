@@ -1,7 +1,7 @@
 import { marketingVideoSchema } from "../../schemas/marketing";
 import {
   marketingBriefSchema,
-  type MarketingBrief,
+  type MarketingBriefInput,
 } from "../../schemas/marketing-brief";
 import {
   marketingScriptContentSchema,
@@ -10,7 +10,7 @@ import {
 import { buildMarketingPrompt } from "./buildMarketingPrompt";
 
 export const generateMarketingScript = async (
-  input: MarketingBrief,
+  input: MarketingBriefInput,
   provider: TextGenerationProvider,
 ) => {
   const brief = marketingBriefSchema.parse(input);
