@@ -148,9 +148,16 @@ const main = async () => {
     voiceover[scene] = relative(publicDirectory, outputPath).split(sep).join("/");
     console.log(`Generated ${scene} voice-over: ${outputPath}`);
 
-    subtitles[scene] = await whisper.transcribe(outputPath);
-    console.log(`Transcribed ${scene}: ${subtitles[scene].length} subtitle segments`);
   }
+
+  const scenes = Object.keys(narrationSegments) as Array<keyof typeof narrationSegments>;
+  const subtitleResults = await whisper.transcribeMany(
+    scenes.map((scene) => resolve(outputDirectory, `${scene}.mp3`)),
+  );
+  scenes.forEach((scene, index) => {
+    subtitles[scene] = subtitleResults[index];
+    console.log(`Transcribed ${scene}: ${subtitles[scene].length} subtitle segments`);
+  });
 
   const propsOutputPath = resolve(options.propsOutput);
   await mkdir(dirname(propsOutputPath), { recursive: true });
