@@ -8,6 +8,7 @@ import {
 } from "remotion";
 import type { CSSProperties } from "react";
 import type { MarketingVideoProps } from "../schemas/marketing";
+import type { SubtitleCue } from "../features/subtitles/contracts";
 
 const FPS = 30;
 const DEFAULT_SECTION_DURATIONS = {
@@ -118,6 +119,43 @@ const Slide = ({
   );
 };
 
+const SubtitleOverlay = ({ cues }: { cues: SubtitleCue[] }) => {
+  const frame = useCurrentFrame();
+  const activeCue = cues.find(
+    (cue) => frame >= cue.startFrame && frame < cue.endFrame,
+  );
+
+  if (!activeCue) return null;
+
+  return (
+    <AbsoluteFill
+      style={{
+        justifyContent: "flex-end",
+        alignItems: "center",
+        padding: "0 42px 145px",
+        pointerEvents: "none",
+      }}
+    >
+      <div
+        style={{
+          maxWidth: "100%",
+          padding: "12px 22px",
+          borderRadius: 12,
+          backgroundColor: "rgba(0, 0, 0, 0.78)",
+          color: "#FFFFFF",
+          fontSize: 34,
+          fontWeight: 700,
+          lineHeight: 1.25,
+          textAlign: "center",
+          textShadow: "0 2px 4px rgba(0, 0, 0, 0.5)",
+        }}
+      >
+        {activeCue.text}
+      </div>
+    </AbsoluteFill>
+  );
+};
+
 export const MarketingVideo = (props: MarketingVideoProps) => {
   const {
     brandName,
@@ -132,6 +170,7 @@ export const MarketingVideo = (props: MarketingVideoProps) => {
     backgroundColor,
     textColor,
     voiceover,
+    subtitles,
     voiceoverDurationsInFrames,
   } = props;
 
@@ -170,6 +209,7 @@ export const MarketingVideo = (props: MarketingVideoProps) => {
         {voiceover?.hook ? (
           <Audio src={staticFile(voiceover.hook)} />
         ) : null}
+        <SubtitleOverlay cues={subtitles?.hook ?? []} />
       </Sequence>
       <Sequence from={problemStart} durationInFrames={durations.problem}>
         <Slide
@@ -183,6 +223,7 @@ export const MarketingVideo = (props: MarketingVideoProps) => {
         {voiceover?.problem ? (
           <Audio src={staticFile(voiceover.problem)} />
         ) : null}
+        <SubtitleOverlay cues={subtitles?.problem ?? []} />
       </Sequence>
       <Sequence from={solutionStart} durationInFrames={durations.solution}>
         <Slide
@@ -197,6 +238,7 @@ export const MarketingVideo = (props: MarketingVideoProps) => {
         {voiceover?.solution ? (
           <Audio src={staticFile(voiceover.solution)} />
         ) : null}
+        <SubtitleOverlay cues={subtitles?.solution ?? []} />
       </Sequence>
       <Sequence from={benefitsStart} durationInFrames={durations.benefits}>
         <Slide
@@ -211,6 +253,7 @@ export const MarketingVideo = (props: MarketingVideoProps) => {
         {voiceover?.benefits ? (
           <Audio src={staticFile(voiceover.benefits)} />
         ) : null}
+        <SubtitleOverlay cues={subtitles?.benefits ?? []} />
       </Sequence>
       <Sequence
         from={callToActionStart}
@@ -229,6 +272,7 @@ export const MarketingVideo = (props: MarketingVideoProps) => {
         {voiceover?.callToAction ? (
           <Audio src={staticFile(voiceover.callToAction)} />
         ) : null}
+        <SubtitleOverlay cues={subtitles?.callToAction ?? []} />
       </Sequence>
     </AbsoluteFill>
   );
