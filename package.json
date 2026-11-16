@@ -29,7 +29,8 @@
     "build": "remotion bundle",
     "upgrade": "remotion upgrade",
     "lint": "eslint src && tsc",
-    "test": "tsc --module commonjs --moduleResolution node --target ES2022 --strict --esModuleInterop --skipLibCheck --rootDir src --outDir .test-build src/features/ollama/OllamaTextGenerationProvider.ts && node --test tests/ollama-provider.test.cjs"
+    "test": "tsc --module commonjs --moduleResolution node --target ES2022 --strict --esModuleInterop --skipLibCheck --rootDir src --outDir .test-build src/features/ollama/OllamaTextGenerationProvider.ts && node --test tests/ollama-provider.test.cjs",
+    "generate:script": "tsc --module commonjs --moduleResolution node --target ES2022 --strict --esModuleInterop --skipLibCheck --rootDir src --outDir .workflow-build src/features/workflow/generate-marketing-script.ts && node .workflow-build/features/workflow/generate-marketing-script.js"
   },
   "allowScripts": {
     "esbuild": false
