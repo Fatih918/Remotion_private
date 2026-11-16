@@ -65,7 +65,7 @@ export const assetRecordSchema = z
   .object({
     id: z.string().uuid(),
     kind: z.enum(ASSET_KINDS),
-    fileName: z.string().min(1).max(255),
+    fileName: z.string().min(1).max(255).refine((name) => !name.includes("/") && !name.includes(backslash), "File name must not contain path separators."),
     storagePath: relativeStoragePathSchema,
     mimeType: mimeTypeSchema,
     fileSizeBytes: z.number().int().positive(),
@@ -89,7 +89,7 @@ export const assetRecordSchema = z
       });
     }
 
-    if (asset.updatedAt < asset.createdAt) {
+    if (Date.parse(asset.updatedAt) < Date.parse(asset.createdAt)) {
       context.addIssue({
         code: "custom",
         path: ["updatedAt"],
@@ -105,7 +105,7 @@ export const assetRecordSchema = z
       });
     }
 
-    const expectedMimePrefix = {
+    if (asset.source.type === "stock" && !asset.source.url) {\n      context.addIssue({\n        code: "custom",\n        path: ["source", "url"],\n        message: "Stock assets must include their source URL.",\n      });\n    }\n\n    if (asset.license.status === "verified" && !asset.license.name) {\n      context.addIssue({\n        code: "custom",\n        path: ["license", "name"],\n        message: "Verified licenses must include a license or ownership label.",\n      });\n    }\n\n    const expectedMimePrefix = {
       image: "image/",
       video: "video/",
       audio: "audio/",
