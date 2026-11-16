@@ -59,24 +59,6 @@ export async function importAssetFile(
     throw new Error("Resolved asset destination escaped the asset root.");
   }
 
-  await mkdir(path.dirname(destination), { recursive: true });
-  const temporaryDestination = `${destination}.tmp`;
-  try {
-    await copyFile(scannedFile.sourcePath, temporaryDestination);
-    const copiedStat = await stat(temporaryDestination);
-    const copiedChecksum = await checksumFile(temporaryDestination);
-    if (
-      copiedStat.size !== scannedFile.fileSizeBytes ||
-      copiedChecksum !== scannedFile.checksumSha256
-    ) {
-      throw new Error("Copied asset does not match the scanned source.");
-    }
-    await rename(temporaryDestination, destination);
-  } catch (error) {
-    await rm(temporaryDestination, { force: true });
-    throw error;
-  }
-
   const timestamp = (options.now ?? new Date()).toISOString();
   return assetRecordSchema.parse({
     id,
@@ -96,3 +78,22 @@ export async function importAssetFile(
     updatedAt: timestamp,
   });
 }
+
+  await mkdir(path.dirname(destination), { recursive: true });
+  const temporaryDestination = `${destination}.tmp`;
+  try {
+    await copyFile(scannedFile.sourcePath, temporaryDestination);
+    const copiedStat = await stat(temporaryDestination);
+    const copiedChecksum = await checksumFile(temporaryDestination);
+    if (
+      copiedStat.size !== scannedFile.fileSizeBytes ||
+      copiedChecksum !== scannedFile.checksumSha256
+    ) {
+      throw new Error("Copied asset does not match the scanned source.");
+    }
+    await rename(temporaryDestination, destination);
+  } catch (error) {
+    await rm(temporaryDestination, { force: true });
+    throw error;
+  }
+
