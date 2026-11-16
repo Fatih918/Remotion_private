@@ -2,6 +2,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
 import { marketingVideoSchema } from "../../schemas/marketing";
 import { EdgeTTSProvider } from "../voiceover/EdgeTTSProvider";
+import { WhisperSubtitleProvider } from "../subtitles/WhisperSubtitleProvider";
 
 type CliOptions = {
   input: string;
@@ -9,6 +10,8 @@ type CliOptions = {
   propsOutput: string;
   voice: string;
   lang: string;
+  whisperModel: string;
+  pythonExecutable: string;
 };
 
 const usage = `Usage:
@@ -164,7 +167,7 @@ const main = async () => {
   );
 
   console.log("Marketing voice-over assets generated successfully.");
-  console.log("Provider: Edge TTS");
+  console.log("Provider: Edge TTS + local OpenAI Whisper");\n  console.log(`Whisper model: ${options.whisperModel}`);
   console.log(`Voice: ${options.voice} (${options.lang})`);
   console.log(`Composition props: ${propsOutputPath}`);
 };
