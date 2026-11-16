@@ -12,8 +12,8 @@ type WhisperSegment = {
   text: string;
 };
 
-type WhisperResult = {
-  segments: WhisperSegment[];
+type WhisperBatchResult = {
+  results: Array<{ segments: WhisperSegment[] }>;
 };
 
 type WhisperSubtitleProviderOptions = {
@@ -32,9 +32,7 @@ export class WhisperSubtitleProvider {
   constructor(options: WhisperSubtitleProviderOptions = {}) {
     this.pythonExecutable = options.pythonExecutable ?? process.env.PYTHON ?? "python";
     this.model = options.model ?? "base";
-    this.scriptPath = resolve(
-      options.scriptPath ?? "scripts/transcribe_audio.py",
-    );
+    this.scriptPath = resolve(options.scriptPath ?? "scripts/transcribe_audio.py");
     this.runCommand =
       options.runCommand ??
       (async (command, args) => {
@@ -47,14 +45,22 @@ export class WhisperSubtitleProvider {
   }
 
   async transcribe(audioPath: string): Promise<SubtitleCue[]> {
-    if (!audioPath.trim()) {
-      throw new Error("Whisper audio path must not be empty.");
+    const [result] = await this.transcribeMany([audioPath]);
+    return result;
+  }
+
+  async transcribeMany(audioPaths: string[]): Promise<SubtitleCue[][]> {
+    if (audioPaths.length === 0) {
+      throw new Error("Whisper requires at least one audio path.");
+    }
+    if (audioPaths.some((audioPath) => !audioPath.trim())) {
+      throw new Error("Whisper audio paths must not be empty.");
     }
 
     const output = await this.runCommand(this.pythonExecutable, [
       this.scriptPath,
       "--input",
-      resolve(audioPath),
+      ...audioPaths.map((audioPath) => resolve(audioPath)),
       "--model",
       this.model,
     ]);
@@ -69,27 +75,38 @@ export class WhisperSubtitleProvider {
     if (
       typeof parsed !== "object" ||
       parsed === null ||
-      !("segments" in parsed) ||
-      !Array.isArray(parsed.segments)
+      !("results" in parsed) ||
+      !Array.isArray(parsed.results)
     ) {
-      throw new Error("Whisper output must contain a segments array.");
+      throw new Error("Whisper output must contain a results array.");
     }
 
-    return (parsed as WhisperResult).segments.flatMap((segment) => {
-      const text = segment.text.trim();
-      if (
-        !text ||
-        !Number.isFinite(segment.start) ||
-        !Number.isFinite(segment.end) ||
-        segment.start < 0 ||
-        segment.end <= segment.start
-      ) {
-        return [];
+    const results = (parsed as WhisperBatchResult).results;
+    if (results.length !== audioPaths.length) {
+      throw new Error("Whisper result count does not match the audio input count.");
+    }
+
+    return results.map(({ segments }) => {
+      if (!Array.isArray(segments)) {
+        throw new Error("Each Whisper result must contain a segments array.");
       }
 
-      const startFrame = Math.max(0, Math.floor(segment.start * FPS));
-      const endFrame = Math.max(startFrame + 1, Math.ceil(segment.end * FPS));
-      return [{ startFrame, endFrame, text }];
+      return segments.flatMap((segment) => {
+        const text = typeof segment.text === "string" ? segment.text.trim() : "";
+        if (
+          !text ||
+          !Number.isFinite(segment.start) ||
+          !Number.isFinite(segment.end) ||
+          segment.start < 0 ||
+          segment.end <= segment.start
+        ) {
+          return [];
+        }
+
+        const startFrame = Math.max(0, Math.floor(segment.start * FPS));
+        const endFrame = Math.max(startFrame + 1, Math.ceil(segment.end * FPS));
+        return [{ startFrame, endFrame, text }];
+      });
     });
   }
 }
