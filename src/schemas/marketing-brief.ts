@@ -17,3 +17,4 @@ export const marketingBriefSchema = z.object({
 });
 
 export type MarketingBrief = z.infer<typeof marketingBriefSchema>;
+export type MarketingBriefInput = z.input<typeof marketingBriefSchema>;
