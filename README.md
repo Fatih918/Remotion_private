@@ -39,17 +39,24 @@ npx remotion upgrade
 
 ## Local voice-over and subtitles
 
-The marketing voice-over workflow uses Edge TTS for audio and local OpenAI Whisper for subtitle timing. Edge TTS needs an internet connection; Whisper runs on the local CPU and does not use a paid transcription API.
+The marketing voice-over workflow uses Edge TTS for audio and local Whisper for subtitle timing. Edge TTS needs an internet connection; Whisper runs on the local CPU and does not use a paid transcription API. The transcription script supports both `faster-whisper` and `openai-whisper`, preferring `faster-whisper` when both are installed.
 
-Install Whisper in the same Python environment used by the workflow:
+Install one supported Whisper package in the same Python environment used by the workflow. `faster-whisper` is preferred for CPU inference because the workflow uses int8 mode:
+
+```powershell
+python -m pip install -U faster-whisper
+python -c "import faster_whisper; print('faster-whisper is ready')"
+```
+
+Alternatively, use OpenAI Whisper:
 
 ```powershell
 python -m pip install -U openai-whisper
-python -c "import whisper; print('Whisper is ready')"
+python -c "import whisper; print('OpenAI Whisper is ready')"
 ffmpeg -version
 ```
 
-Whisper requires FFmpeg to be installed and available on `PATH`. The default model is `base`; use `--whisper-model tiny` on a lower-memory machine or `--whisper-model small` if you have sufficient memory and want higher transcription accuracy. The first run downloads the selected model.
+OpenAI Whisper requires FFmpeg to be installed and available on `PATH`. The default model is `base`; use `--whisper-model tiny` on a lower-memory machine or `--whisper-model small` if you have sufficient memory and want higher transcription accuracy. The first run downloads the selected model.
 
 Generate the scene audio and subtitle tracks:
 
