@@ -40,9 +40,15 @@ schema is invalid, it exits with a non-zero status and does not write a success 
 
 ## 4. Render
 
-After generation, use the output JSON as the props input to Remotion's parameterized rendering
-workflow. The CLI does not invoke the renderer yet; rendering orchestration and batch support are
-separate follow-up work.
+After generation, pass the JSON file as Remotion input props:
+
+```powershell
+npx remotion render src/index.ts MarketingVideo out/marketing-video.mp4 --props=out/generated-marketing-script.json --codec=h264 --concurrency=1
+```
+
+The `--props` flag accepts a path to a JSON file. The CLI keeps generation and rendering as
+separate commands so a generated script can be reviewed or edited before rendering. Automated
+render orchestration and batch support are separate follow-up work.
 
 ## Notes
 
