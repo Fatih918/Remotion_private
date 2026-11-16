@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Transcribe multiple audio files with one local OpenAI Whisper model load."""
+"""Transcribe multiple audio files with a local Whisper implementation."""
 
 import argparse
 import json
@@ -18,36 +18,68 @@ def main() -> int:
         if not audio_path.is_file():
             raise FileNotFoundError(f"Audio file does not exist: {audio_path}")
 
+    faster_whisper = None
+    openai_whisper = None
     try:
-        import whisper
-    except ImportError as error:
-        raise RuntimeError(
-            "OpenAI Whisper is not installed in this Python environment. "
-            "Install it with: python -m pip install -U openai-whisper"
-        ) from error
+        import faster_whisper as faster_whisper_module
+        faster_whisper = faster_whisper_module
+    except ImportError:
+        try:
+            import whisper as openai_whisper_module
+            openai_whisper = openai_whisper_module
+        except ImportError as error:
+            raise RuntimeError(
+                "No supported Whisper package is installed in this Python environment. "
+                "Install faster-whisper with 'python -m pip install -U faster-whisper' "
+                "or OpenAI Whisper with 'python -m pip install -U openai-whisper'."
+            ) from error
 
-    # Load the model once; reuse it for all five scene recordings.
-    model = whisper.load_model(args.model, device="cpu")
     results = []
-
-    for audio_path in audio_paths:
-        transcription = model.transcribe(
-            str(audio_path),
-            language="id",
-            task="transcribe",
-            fp16=False,
-            verbose=False,
+    if faster_whisper is not None:
+        # int8 CPU inference keeps memory usage lower on machines without a CUDA GPU.
+        model = faster_whisper.WhisperModel(
+            args.model,
+            device="cpu",
+            compute_type="int8",
         )
-
-        segments = []
-        for segment in transcription.get("segments", []):
-            text = str(segment.get("text", "")).strip()
-            start = float(segment.get("start", 0))
-            end = float(segment.get("end", 0))
-            if text and start >= 0 and end > start:
-                segments.append({"start": start, "end": end, "text": text})
-
-        results.append({"segments": segments})
+        for audio_path in audio_paths:
+            segments, _info = model.transcribe(
+                str(audio_path),
+                language="id",
+                task="transcribe",
+                beam_size=5,
+                vad_filter=False,
+            )
+            results.append({
+                "segments": [
+                    {
+                        "start": float(segment.start),
+                        "end": float(segment.end),
+                        "text": str(segment.text).strip(),
+                    }
+                    for segment in segments
+                    if str(segment.text).strip() and float(segment.end) > float(segment.start)
+                ]
+            })
+    else:
+        # Load OpenAI Whisper once and reuse it for all five scene recordings.
+        model = openai_whisper.load_model(args.model, device="cpu")
+        for audio_path in audio_paths:
+            transcription = model.transcribe(
+                str(audio_path),
+                language="id",
+                task="transcribe",
+                fp16=False,
+                verbose=False,
+            )
+            segments = []
+            for segment in transcription.get("segments", []):
+                text = str(segment.get("text", "")).strip()
+                start = float(segment.get("start", 0))
+                end = float(segment.get("end", 0))
+                if text and start >= 0 and end > start:
+                    segments.append({"start": start, "end": end, "text": text})
+            results.append({"segments": segments})
 
     # stdout is reserved for machine-readable JSON; diagnostics go to stderr.
     sys.stdout.write(json.dumps({"results": results}, ensure_ascii=False))
