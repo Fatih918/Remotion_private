@@ -6,6 +6,8 @@ import {
   ASSET_STATES,
 } from "../features/assets/contracts";
 
+const backslash = String.fromCharCode(92);
+
 const relativeStoragePathSchema = z
   .string()
   .min(1)
@@ -13,9 +15,9 @@ const relativeStoragePathSchema = z
   .refine(
     (path) =>
       !path.startsWith("/") &&
-      !path.startsWith("\\\\") &&
+      !path.startsWith(backslash) &&
       !/^[A-Za-z]:/.test(path) &&
-      !path.includes("\\\\") &&
+      !path.includes(backslash) &&
       path.split("/").every((segment) => segment.length > 0 && segment !== "." && segment !== ".."),
     "Storage path must be a normalized relative path without traversal segments.",
   );
@@ -55,13 +57,17 @@ const assetMediaMetadataSchema = z
     }
   });
 
+const mimeTypeSchema = z
+  .string()
+  .regex(new RegExp("^[a-z0-9][a-z0-9!#$&^_.+-]*/[a-z0-9][a-z0-9!#$&^_.+-]*$", "i"));
+
 export const assetRecordSchema = z
   .object({
     id: z.string().uuid(),
     kind: z.enum(ASSET_KINDS),
     fileName: z.string().min(1).max(255),
     storagePath: relativeStoragePathSchema,
-    mimeType: z.string().regex(/^[a-z0-9][a-z0-9!#$&^_.+-]*\\/[a-z0-9][a-z0-9!#$&^_.+-]*$/i),
+    mimeType: mimeTypeSchema,
     fileSizeBytes: z.number().int().positive(),
     checksumSha256: z.string().regex(/^[a-f0-9]{64}$/i),
     category: z.string().min(1).max(80).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
@@ -99,11 +105,17 @@ export const assetRecordSchema = z
       });
     }
 
-    if (asset.kind !== "image" && asset.media.width === undefined) {
+    const expectedMimePrefix = {
+      image: "image/",
+      video: "video/",
+      audio: "audio/",
+    }[asset.kind];
+
+    if (!asset.mimeType.toLowerCase().startsWith(expectedMimePrefix)) {
       context.addIssue({
         code: "custom",
-        path: ["media"],
-        message: "Video and audio assets must include dimensions only when known; dimensions are optional.",
+        path: ["mimeType"],
+        message: `MIME type must match asset kind "${asset.kind}".`,
       });
     }
   });
