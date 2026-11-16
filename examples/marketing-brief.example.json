@@ -1,0 +1,19 @@
+{
+  "brandName": "Veins",
+  "productName": "Panduan Mulai Freelance",
+  "productDescription": "E-book praktis untuk pemula yang ingin memahami langkah awal mendapatkan pekerjaan freelance dari rumah.",
+  "targetAudience": "Pelajar dan pemula yang ingin mulai belajar freelance",
+  "keyFeatures": [
+    "Penjelasan dasar freelance",
+    "Langkah mempersiapkan portofolio",
+    "Panduan mencari peluang pertama"
+  ],
+  "tone": "educational",
+  "objective": "consideration",
+  "language": "Indonesian",
+  "callToAction": "Pelajari panduan lengkapnya",
+  "price": "Rp29.000",
+  "accentColor": "#F97316",
+  "backgroundColor": "#111827",
+  "textColor": "#FFFFFF"
+}
