@@ -42,3 +42,17 @@ The catalog must not make network requests or download arbitrary media during Re
 ## Initial constraints
 
 The first implementation targets one local user and one machine. Use a filesystem-backed media root and a lightweight local catalog database in a later implementation step. Do not introduce Redis, cloud object storage, or multi-user authorization until the workload requires them.
+
+
+## Local scanning and importing
+
+The first importer implementation is deliberately local-only:
+
+- `scanAssetDirectory(directoryPath)` recursively discovers supported image, video, and audio extensions.
+- Hidden entries and symbolic links are skipped. Unsupported files, empty files, and files above the configured size limit are ignored.
+- Each discovered file receives a streaming SHA-256 checksum; the scanner does not load the complete media file into memory.
+- `importAssetFile(scannedFile, { assetRoot })` re-checks the source, copies it into a kind-specific managed folder, verifies the copied checksum, and returns a validated catalog record.
+- Imported files default to `license.status = "unknown"`; importing a file does not grant publishing rights.
+- The importer does not download remote URLs, execute media, overwrite source files, or persist records to a database. Catalog persistence and duplicate detection are later steps.
+
+The default scanner limits are 1 GiB per file and 5,000 supported files per scan. Callers can lower or raise these limits explicitly.
