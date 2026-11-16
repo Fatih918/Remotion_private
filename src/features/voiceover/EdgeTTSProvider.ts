@@ -19,12 +19,9 @@ type EdgeTTSProviderOptions = {
 
 export class EdgeTTSProvider implements TextToSpeechProvider {
   private readonly client: EdgeTTSClient;
-  private readonly voice: string;
-
   constructor(options: EdgeTTSProviderOptions = {}) {
-    this.voice = options.voice ?? "id-ID-ArdiNeural";
     const configuration: EdgeTTSConfiguration = {
-      voice: this.voice,
+      voice: options.voice ?? "id-ID-ArdiNeural",
       lang: options.lang ?? "id-ID",
       outputFormat: "audio-24khz-96kbitrate-mono-mp3",
       timeout: options.timeout ?? 60_000,
