@@ -73,6 +73,42 @@ test("rejects image records with a duration", () => {
   );
 });
 
+test("rejects MIME types that do not match the asset kind", () => {
+  assert.equal(
+    assetRecordSchema.safeParse({ ...validAsset, mimeType: "image/png" }).success,
+    false,
+  );
+});
+
+test("requires source URLs for stock assets and labels for verified licenses", () => {
+  assert.equal(
+    assetRecordSchema.safeParse({
+      ...validAsset,
+      source: { type: "stock", name: "Stock footage" },
+    }).success,
+    false,
+  );
+  assert.equal(
+    assetRecordSchema.safeParse({
+      ...validAsset,
+      license: { status: "verified" },
+    }).success,
+    false,
+  );
+});
+
+test("accepts audio records without video dimensions", () => {
+  const audioAsset = {
+    ...validAsset,
+    kind: "audio",
+    fileName: "ambient.mp3",
+    storagePath: "audio/ambient.mp3",
+    mimeType: "audio/mpeg",
+    media: { durationSeconds: 30 },
+  };
+  assert.equal(assetRecordSchema.safeParse(audioAsset).success, true);
+});
+
 test("rejects an update timestamp earlier than creation", () => {
   assert.equal(
     assetRecordSchema.safeParse({
