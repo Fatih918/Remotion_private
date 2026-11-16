@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Transcribe one audio file with local OpenAI Whisper and emit JSON segments."""
+"""Transcribe multiple audio files with one local OpenAI Whisper model load."""
 
 import argparse
 import json
@@ -9,13 +9,14 @@ from pathlib import Path
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--input", required=True, help="Audio file to transcribe")
+    parser.add_argument("--input", required=True, nargs="+", help="Audio files to transcribe")
     parser.add_argument("--model", default="base", help="Whisper model name (default: base)")
     args = parser.parse_args()
 
-    audio_path = Path(args.input).expanduser().resolve()
-    if not audio_path.is_file():
-        raise FileNotFoundError(f"Audio file does not exist: {audio_path}")
+    audio_paths = [Path(value).expanduser().resolve() for value in args.input]
+    for audio_path in audio_paths:
+        if not audio_path.is_file():
+            raise FileNotFoundError(f"Audio file does not exist: {audio_path}")
 
     try:
         import whisper
@@ -25,25 +26,31 @@ def main() -> int:
             "Install it with: python -m pip install -U openai-whisper"
         ) from error
 
+    # Load the model once; reuse it for all five scene recordings.
     model = whisper.load_model(args.model, device="cpu")
-    result = model.transcribe(
-        str(audio_path),
-        language="id",
-        task="transcribe",
-        fp16=False,
-        verbose=False,
-    )
+    results = []
 
-    segments = []
-    for segment in result.get("segments", []):
-        text = str(segment.get("text", "")).strip()
-        start = float(segment.get("start", 0))
-        end = float(segment.get("end", 0))
-        if text and start >= 0 and end > start:
-            segments.append({"start": start, "end": end, "text": text})
+    for audio_path in audio_paths:
+        transcription = model.transcribe(
+            str(audio_path),
+            language="id",
+            task="transcribe",
+            fp16=False,
+            verbose=False,
+        )
+
+        segments = []
+        for segment in transcription.get("segments", []):
+            text = str(segment.get("text", "")).strip()
+            start = float(segment.get("start", 0))
+            end = float(segment.get("end", 0))
+            if text and start >= 0 and end > start:
+                segments.append({"start": start, "end": end, "text": text})
+
+        results.append({"segments": segments})
 
     # stdout is reserved for machine-readable JSON; diagnostics go to stderr.
-    sys.stdout.write(json.dumps({"segments": segments}, ensure_ascii=False))
+    sys.stdout.write(json.dumps({"results": results}, ensure_ascii=False))
     return 0
 
 
