@@ -1,5 +1,19 @@
 import { z } from "zod";
 
+const subtitleCueSchema = z.object({
+  startFrame: z.number().int().nonnegative(),
+  endFrame: z.number().int().positive(),
+  text: z.string().min(1),
+});
+
+const subtitleTracksSchema = z.object({
+  hook: z.array(subtitleCueSchema),
+  problem: z.array(subtitleCueSchema),
+  solution: z.array(subtitleCueSchema),
+  benefits: z.array(subtitleCueSchema),
+  callToAction: z.array(subtitleCueSchema),
+});
+
 const voiceoverFilesSchema = z.object({
   hook: z.string().min(1),
   problem: z.string().min(1),
@@ -29,6 +43,7 @@ export const marketingVideoSchema = z.object({
   backgroundColor: z.string().regex(/^#[0-9A-Fa-f]{6}$/),
   textColor: z.string().regex(/^#[0-9A-Fa-f]{6}$/),
   voiceover: voiceoverFilesSchema.optional(),
+  subtitles: subtitleTracksSchema.optional(),
   voiceoverDurationsInFrames: voiceoverDurationsSchema.optional(),
 });
 
