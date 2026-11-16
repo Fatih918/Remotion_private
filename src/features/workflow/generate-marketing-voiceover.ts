@@ -1,11 +1,12 @@
-import { readFile } from "node:fs/promises";
-import { resolve } from "node:path";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
 import { marketingVideoSchema } from "../../schemas/marketing";
 import { EdgeTTSProvider } from "../voiceover/EdgeTTSProvider";
 
 type CliOptions = {
   input: string;
-  output: string;
+  outputDirectory: string;
+  propsOutput: string;
   voice: string;
   lang: string;
 };
@@ -14,11 +15,12 @@ const usage = `Usage:
   npm run generate:voiceover -- --input <script.json> [options]
 
 Options:
-  --input <path>       Generated marketing script JSON (required)
-  --output <path>      MP3 output path (default: public/voiceover/marketing-voiceover.mp3)
-  --voice <name>       Edge TTS voice (default: id-ID-ArdiNeural)
-  --lang <locale>      Voice locale (default: id-ID)
-  --help               Show this help
+  --input <path>          Generated marketing script JSON (required)
+  --output-dir <path>     Audio output directory inside public/ (default: public/voiceover/marketing-video)
+  --props-output <path>   Composition props output (default: out/generated-marketing-video-props.json)
+  --voice <name>          Edge TTS voice (default: id-ID-ArdiNeural)
+  --lang <locale>         Voice locale (default: id-ID)
+  --help                  Show this help
 
 No API key is required. Edge TTS uses Microsoft's online speech service, so an internet connection is required.
 `;
@@ -34,7 +36,15 @@ const parseArguments = (args: string[]): CliOptions | null => {
       return null;
     }
 
-    if (!["--input", "--output", "--voice", "--lang"].includes(argument)) {
+    if (
+      ![
+        "--input",
+        "--output-dir",
+        "--props-output",
+        "--voice",
+        "--lang",
+      ].includes(argument)
+    ) {
       throw new Error(`Unknown option: ${argument}\n\n${usage}`);
     }
 
@@ -56,24 +66,15 @@ const parseArguments = (args: string[]): CliOptions | null => {
 
   return {
     input,
-    output:
-      values.get("--output") ??
-      "public/voiceover/marketing-voiceover.mp3",
+    outputDirectory:
+      values.get("--output-dir") ?? "public/voiceover/marketing-video",
+    propsOutput:
+      values.get("--props-output") ??
+      "out/generated-marketing-video-props.json",
     voice: values.get("--voice") ?? "id-ID-ArdiNeural",
     lang: values.get("--lang") ?? "id-ID",
   };
 };
-
-const buildNarration = (
-  script: ReturnType<typeof marketingVideoSchema.parse>,
-): string =>
-  [
-    script.hook,
-    script.problem,
-    script.solution,
-    ...script.benefits,
-    script.callToAction,
-  ].join("\n\n");
 
 const main = async () => {
   const options = parseArguments(process.argv.slice(2));
@@ -83,7 +84,17 @@ const main = async () => {
   }
 
   const inputPath = resolve(options.input);
-  const outputPath = resolve(options.output);
+  const outputDirectory = resolve(options.outputDirectory);
+  const publicDirectory = resolve("public");
+  const relativeOutputDirectory = relative(publicDirectory, outputDirectory);
+
+  if (
+    relativeOutputDirectory === ".." ||
+    relativeOutputDirectory.startsWith(`..${sep}`) ||
+    isAbsolute(relativeOutputDirectory)
+  ) {
+    throw new Error("Audio output directory must be inside the public/ directory.");
+  }
 
   let rawScript: string;
 
@@ -102,20 +113,60 @@ const main = async () => {
   }
 
   const script = marketingVideoSchema.parse(parsedScript);
+  const narrationSegments = {
+    hook: script.hook,
+    problem: script.problem,
+    solution: script.solution,
+    benefits: script.benefits.join(". "),
+    callToAction: script.callToAction,
+  };
+
   const provider = new EdgeTTSProvider({
     voice: options.voice,
     lang: options.lang,
   });
 
-  await provider.synthesize({
-    text: buildNarration(script),
-    outputPath,
-  });
+  const voiceover: Record<keyof typeof narrationSegments, string> = {
+    hook: "",
+    problem: "",
+    solution: "",
+    benefits: "",
+    callToAction: "",
+  };
 
-  console.log("Marketing voice-over generated successfully.");
+  await mkdir(outputDirectory, { recursive: true });
+
+  for (const [scene, text] of Object.entries(narrationSegments) as Array<
+    [keyof typeof narrationSegments, string]
+  >) {
+    const filename = `${scene}.mp3`;
+    const outputPath = resolve(outputDirectory, filename);
+
+    await provider.synthesize({
+      text,
+      outputPath,
+    });
+
+    voiceover[scene] = relative(
+      publicDirectory,
+      outputPath,
+    ).split(sep).join("/");
+
+    console.log(`Generated ${scene} voice-over: ${outputPath}`);
+  }
+
+  const propsOutputPath = resolve(options.propsOutput);
+  await mkdir(dirname(propsOutputPath), { recursive: true });
+  await writeFile(
+    propsOutputPath,
+    `${JSON.stringify({ ...script, voiceover }, null, 2)}\n`,
+    "utf8",
+  );
+
+  console.log("Marketing voice-over assets generated successfully.");
   console.log("Provider: Edge TTS");
   console.log(`Voice: ${options.voice} (${options.lang})`);
-  console.log(`Output: ${outputPath}`);
+  console.log(`Composition props: ${propsOutputPath}`);
 };
 
 main().catch((error: unknown) => {
