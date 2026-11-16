@@ -46,9 +46,11 @@ test("importer copies media into managed storage and returns a valid catalog rec
     const source = path.join(directory, "source");
     const assetRoot = path.join(directory, "managed");
     await fs.mkdir(source);
+    await fs.writeFile(path.join(source, "aaa-first.png"), Buffer.from("first"));
     await fs.writeFile(path.join(source, "photo.jpg"), Buffer.from("jpeg-data"));
 
-    const [scanned] = await scanAssetDirectory(source);
+    const scannedFiles = await scanAssetDirectory(source);
+    const scanned = scannedFiles.find((item) => item.fileName === "photo.jpg");
     const record = await importAssetFile(scanned, {
       assetRoot,
       category: "product-shot",
