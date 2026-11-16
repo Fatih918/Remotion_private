@@ -28,7 +28,8 @@
     "dev": "remotion studio",
     "build": "remotion bundle",
     "upgrade": "remotion upgrade",
-    "lint": "eslint src && tsc"
+    "lint": "eslint src && tsc",
+    "test": "tsc --module commonjs --moduleResolution node --target ES2022 --strict --esModuleInterop --skipLibCheck --rootDir src --outDir .test-build src/features/ollama/OllamaTextGenerationProvider.ts && node --test tests/ollama-provider.test.cjs"
   },
   "allowScripts": {
     "esbuild": false
