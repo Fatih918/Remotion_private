@@ -60,7 +60,7 @@ npm run generate:voiceover -- --input out/generated-marketing-script.json
 If Python is not found or the wrong Python environment is selected, specify the executable:
 
 ```powershell
-npm run generate:voiceover -- --input out/generated-marketing-script.json --python "C:\\Path\\To\\python.exe"
+npm run generate:voiceover -- --input out/generated-marketing-script.json --python "C:\Path\To\python.exe"
 ```
 
 The workflow writes the five MP3 files under `public/voiceover/marketing-video` and composition props to `out/generated-marketing-video-props.json`. Whisper loads the model once and transcribes all five scene recordings in one process. Subtitle timestamps are converted to 30 FPS frame ranges.
