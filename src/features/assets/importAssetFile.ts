@@ -1,4 +1,5 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
+import { createReadStream } from "node:fs";
 import { copyFile, lstat, mkdir, rename, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import { assetRecordSchema } from "../../schemas/asset";
@@ -12,6 +13,17 @@ export type ImportAssetOptions = {
   now?: Date;
 };
 
+async function checksumFile(filePath: string): Promise<string> {
+  const hash = createHash("sha256");
+  await new Promise<void>((resolve, reject) => {
+    const stream = createReadStream(filePath);
+    stream.on("data", (chunk: Buffer) => hash.update(chunk));
+    stream.on("error", reject);
+    stream.on("end", resolve);
+  });
+  return hash.digest("hex");
+}
+
 export async function importAssetFile(
   scannedFile: ScannedAssetFile,
   options: ImportAssetOptions,
@@ -21,11 +33,12 @@ export async function importAssetFile(
     throw new Error("Asset source must be a regular file, not a symlink.");
   }
 
-  const sourceDirectory = path.dirname(scannedFile.sourcePath);
-  const [freshScan] = await scanAssetDirectory(sourceDirectory, { maxFiles: 10000 });
-  const currentFile = freshScan?.sourcePath === scannedFile.sourcePath
-    ? freshScan
-    : undefined;
+  const currentFiles = await scanAssetDirectory(path.dirname(scannedFile.sourcePath), {
+    maxFiles: 10000,
+  });
+  const currentFile = currentFiles.find(
+    (candidate) => candidate.sourcePath === scannedFile.sourcePath,
+  );
 
   if (
     !currentFile ||
@@ -51,8 +64,12 @@ export async function importAssetFile(
   try {
     await copyFile(scannedFile.sourcePath, temporaryDestination);
     const copiedStat = await stat(temporaryDestination);
-    if (copiedStat.size !== scannedFile.fileSizeBytes) {
-      throw new Error("Copied asset size does not match the scanned source.");
+    const copiedChecksum = await checksumFile(temporaryDestination);
+    if (
+      copiedStat.size !== scannedFile.fileSizeBytes ||
+      copiedChecksum !== scannedFile.checksumSha256
+    ) {
+      throw new Error("Copied asset does not match the scanned source.");
     }
     await rename(temporaryDestination, destination);
   } catch (error) {
@@ -61,7 +78,7 @@ export async function importAssetFile(
   }
 
   const timestamp = (options.now ?? new Date()).toISOString();
-  const record = assetRecordSchema.parse({
+  return assetRecordSchema.parse({
     id,
     kind: scannedFile.kind,
     fileName: scannedFile.fileName,
@@ -78,6 +95,4 @@ export async function importAssetFile(
     createdAt: timestamp,
     updatedAt: timestamp,
   });
-
-  return record;
 }
