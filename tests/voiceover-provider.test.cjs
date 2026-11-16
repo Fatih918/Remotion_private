@@ -1,28 +1,31 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
-const { mkdtemp, readFile, rm } = require("node:fs/promises");
+const { mkdtemp, readFile, rm, writeFile } = require("node:fs/promises");
 const { tmpdir } = require("node:os");
 const { join } = require("node:path");
 
-const { ElevenLabsProvider } = require("../.test-build/features/voiceover/ElevenLabsProvider.js");
+const { EdgeTTSProvider } = require("../.test-build/features/voiceover/EdgeTTSProvider.js");
 
-test("sends narration to ElevenLabs and writes the returned MP3", async () => {
-  const directory = await mkdtemp(join(tmpdir(), "remotion-voiceover-"));
+test("uses the configured Indonesian Edge voice and writes an MP3", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "remotion-edge-tts-"));
   const outputPath = join(directory, "nested", "voiceover.mp3");
-  let requestedUrl = "";
-  let requestedInit;
+  let receivedConfiguration;
+  let receivedText;
+  let receivedPath;
 
   try {
-    const provider = new ElevenLabsProvider({
-      apiKey: "test-api-key",
-      voiceId: "voice-123",
-      fetchImplementation: async (url, init) => {
-        requestedUrl = url;
-        requestedInit = init;
-        return new Response(Buffer.from("fake-mp3"), {
-          status: 200,
-          headers: { "Content-Type": "audio/mpeg" },
-        });
+    const provider = new EdgeTTSProvider({
+      voice: "id-ID-GadisNeural",
+      lang: "id-ID",
+      ttsFactory: (configuration) => {
+        receivedConfiguration = configuration;
+        return {
+          ttsPromise: async (text, path) => {
+            receivedText = text;
+            receivedPath = path;
+            await writeFile(path, Buffer.from("fake-mp3"));
+          },
+        };
       },
     });
 
@@ -31,63 +34,74 @@ test("sends narration to ElevenLabs and writes the returned MP3", async () => {
       outputPath,
     });
 
-    assert.equal(
-      requestedUrl,
-      "https://api.elevenlabs.io/v1/text-to-speech/voice-123",
-    );
-    assert.equal(requestedInit.method, "POST");
-    assert.equal(requestedInit.headers["xi-api-key"], "test-api-key");
-    assert.equal(requestedInit.headers.Accept, "audio/mpeg");
-    assert.deepEqual(JSON.parse(requestedInit.body), {
-      text: "Halo, ini contoh narasi.",
-      model_id: "eleven_multilingual_v2",
-      voice_settings: {
-        stability: 0.5,
-        similarity_boost: 0.75,
-        style: 0.3,
-      },
+    assert.deepEqual(receivedConfiguration, {
+      voice: "id-ID-GadisNeural",
+      lang: "id-ID",
+      outputFormat: "audio-24khz-96kbitrate-mono-mp3",
+      timeout: 60_000,
     });
+    assert.equal(receivedText, "Halo, ini contoh narasi.");
+    assert.equal(receivedPath, outputPath);
     assert.equal((await readFile(outputPath)).toString(), "fake-mp3");
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
 });
 
-test("requires an API key and voice ID", () => {
-  assert.throws(
-    () => new ElevenLabsProvider({ apiKey: "", voiceId: "voice-123" }),
-    /ELEVENLABS_API_KEY is required/i,
-  );
-  assert.throws(
-    () => new ElevenLabsProvider({ apiKey: "test-key", voiceId: " " }),
-    /voice ID is required/i,
-  );
+test("uses Indonesian defaults when no voice options are provided", () => {
+  let receivedConfiguration;
+  new EdgeTTSProvider({
+    ttsFactory: (configuration) => {
+      receivedConfiguration = configuration;
+      return { ttsPromise: async () => undefined };
+    },
+  });
+
+  assert.equal(receivedConfiguration.voice, "id-ID-ArdiNeural");
+  assert.equal(receivedConfiguration.lang, "id-ID");
 });
 
-test("rejects empty narration before making an API request", async () => {
-  let requestCalled = false;
-  const provider = new ElevenLabsProvider({
-    apiKey: "test-key",
-    voiceId: "voice-123",
-    fetchImplementation: async () => {
-      requestCalled = true;
-      return new Response(Buffer.from("audio"));
-    },
+test("rejects empty narration before invoking Edge TTS", async () => {
+  let synthesisCalled = false;
+  const provider = new EdgeTTSProvider({
+    ttsFactory: () => ({
+      ttsPromise: async () => {
+        synthesisCalled = true;
+      },
+    }),
   });
 
   await assert.rejects(
     provider.synthesize({ text: "  ", outputPath: "out/audio.mp3" }),
     /must not be empty/i,
   );
-  assert.equal(requestCalled, false);
+  assert.equal(synthesisCalled, false);
 });
 
-test("surfaces provider errors without writing an audio file", async () => {
-  const provider = new ElevenLabsProvider({
-    apiKey: "test-key",
-    voiceId: "voice-123",
-    fetchImplementation: async () =>
-      new Response("Invalid API key", { status: 401 }),
+test("rejects empty output paths before invoking Edge TTS", async () => {
+  let synthesisCalled = false;
+  const provider = new EdgeTTSProvider({
+    ttsFactory: () => ({
+      ttsPromise: async () => {
+        synthesisCalled = true;
+      },
+    }),
+  });
+
+  await assert.rejects(
+    provider.synthesize({ text: "Narasi valid.", outputPath: " " }),
+    /output path must not be empty/i,
+  );
+  assert.equal(synthesisCalled, false);
+});
+
+test("surfaces Edge TTS failures", async () => {
+  const provider = new EdgeTTSProvider({
+    ttsFactory: () => ({
+      ttsPromise: async () => {
+        throw new Error("Edge TTS connection failed");
+      },
+    }),
   });
 
   await assert.rejects(
@@ -95,22 +109,6 @@ test("surfaces provider errors without writing an audio file", async () => {
       text: "Narasi valid.",
       outputPath: "out/should-not-exist.mp3",
     }),
-    /ElevenLabs request failed \(401\)/i,
-  );
-});
-
-test("rejects an empty audio response", async () => {
-  const provider = new ElevenLabsProvider({
-    apiKey: "test-key",
-    voiceId: "voice-123",
-    fetchImplementation: async () => new Response(new Uint8Array(), { status: 200 }),
-  });
-
-  await assert.rejects(
-    provider.synthesize({
-      text: "Narasi valid.",
-      outputPath: "out/empty.mp3",
-    }),
-    /empty audio response/i,
+    /Edge TTS connection failed/i,
   );
 });

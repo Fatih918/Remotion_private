@@ -11,6 +11,7 @@
   "dependencies": {
     "@remotion/cli": "4.0.543",
     "@remotion/zod-types": "4.0.543",
+    "node-edge-tts": "1.2.12",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "remotion": "4.0.543",
@@ -29,7 +30,7 @@
     "build": "remotion bundle",
     "upgrade": "remotion upgrade",
     "lint": "eslint src && tsc",
-    "test": "tsc --module commonjs --moduleResolution node --target ES2022 --strict --esModuleInterop --skipLibCheck --rootDir src --outDir .test-build src/features/ollama/OllamaTextGenerationProvider.ts src/features/script/generateMarketingScript.ts src/features/voiceover/ElevenLabsProvider.ts src/features/workflow/generate-marketing-voiceover.ts && node --test tests/ollama-provider.test.cjs tests/script-generation.test.cjs tests/voiceover-provider.test.cjs",
+    "test": "tsc --module commonjs --moduleResolution node --target ES2022 --strict --esModuleInterop --skipLibCheck --rootDir src --outDir .test-build src/features/ollama/OllamaTextGenerationProvider.ts src/features/script/generateMarketingScript.ts src/features/voiceover/EdgeTTSProvider.ts src/features/workflow/generate-marketing-voiceover.ts && node --test tests/ollama-provider.test.cjs tests/script-generation.test.cjs tests/voiceover-provider.test.cjs",
     "generate:script": "tsc --module commonjs --moduleResolution node --target ES2022 --strict --esModuleInterop --skipLibCheck --rootDir src --outDir .workflow-build src/features/workflow/generate-marketing-script.ts && node .workflow-build/features/workflow/generate-marketing-script.js",
     "generate:voiceover": "tsc --module commonjs --moduleResolution node --target ES2022 --strict --esModuleInterop --skipLibCheck --rootDir src --outDir .workflow-build src/features/workflow/generate-marketing-voiceover.ts && node .workflow-build/features/workflow/generate-marketing-voiceover.js"
   },
