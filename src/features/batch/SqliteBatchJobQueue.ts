@@ -164,7 +164,21 @@ export class SqliteBatchJobQueue {
       );
       CREATE INDEX IF NOT EXISTS idx_batch_job_logs_job
         ON batch_job_logs(job_id, id);
+      CREATE TABLE IF NOT EXISTS batch_queue_settings (
+        singleton_id INTEGER PRIMARY KEY CHECK(singleton_id = 1),
+        max_concurrent INTEGER NOT NULL CHECK(max_concurrent BETWEEN 1 AND 16)
+      );
     `);
+    this.database.prepare(`
+      INSERT OR IGNORE INTO batch_queue_settings (singleton_id, max_concurrent) VALUES (1, ?)
+    `).run(this.maxConcurrent);
+    const settings = this.database.prepare(
+      "SELECT max_concurrent FROM batch_queue_settings WHERE singleton_id = 1",
+    ).get();
+    if (!settings || asNumber(settings.max_concurrent, "max_concurrent") !== this.maxConcurrent) {
+      this.database.close();
+      throw new Error("Batch job maxConcurrent does not match the value stored for this database.");
+    }
   }
 
   enqueue(input: EnqueueBatchJobInput): BatchJob {
