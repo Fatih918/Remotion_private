@@ -110,7 +110,10 @@ test("recovers expired worker leases and fails jobs after retry exhaustion", asy
     assert.equal(queue.recoverExpiredJobs(expiredAt), 2);
     assert.equal(queue.getById(retryable.id).status, "queued");
     assert.equal(queue.getById(exhausted.id).status, "failed");
-    assert.equal(queue.claimNext("worker-2"), null);
+    const recovered = queue.claimNext("worker-2", 1_000);
+    assert.equal(recovered.id, retryable.id);
+    assert.equal(recovered.attempts, 2);
+    assert.equal(queue.claimNext("worker-3", 1_000), null);
   }, { maxConcurrent: 2 });
 });
 
