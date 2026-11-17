@@ -115,7 +115,6 @@ export class BatchWorker {
         this.onError(queueError);
       }
       this.onError(error);
-    } finally {
     }
 
     return true;
