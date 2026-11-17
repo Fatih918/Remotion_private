@@ -1,0 +1,31 @@
+import { SqliteBatchJobQueue } from "../batch/SqliteBatchJobQueue";
+import { FileAssetCatalogRepository } from "../assets/FileAssetCatalogRepository";
+import { createProductionDashboardServer } from "./server";
+
+const port = Number(process.env.DASHBOARD_PORT ?? 4173);
+if (!Number.isSafeInteger(port) || port < 1 || port > 65_535) {
+  throw new Error("DASHBOARD_PORT must be an integer between 1 and 65535.");
+}
+
+const queuePath = process.env.BATCH_QUEUE_DB ?? "data/batch-jobs.sqlite";
+const catalogPath = process.env.ASSET_CATALOG_DIR ?? "data/assets/catalog";
+const queue = new SqliteBatchJobQueue(queuePath, { maxConcurrent: 1 });
+const assets = new FileAssetCatalogRepository(catalogPath);
+const server = createProductionDashboardServer({ queue, assets });
+
+server.listen(port, "127.0.0.1", () => {
+  console.log("Remotion Production Dashboard is running.");
+  console.log(`URL: http://127.0.0.1:${port}`);
+  console.log(`Batch queue: ${queuePath}`);
+  console.log(`Asset catalog: ${catalogPath}`);
+  console.log("Dashboard is bound to localhost; it is not exposed to the network.");
+});
+
+const shutdown = () => {
+  server.close(() => {
+    queue.close();
+    process.exit(0);
+  });
+};
+process.once("SIGINT", shutdown);
+process.once("SIGTERM", shutdown);
