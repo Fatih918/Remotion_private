@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <title>Remotion Production</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <div class="shell">
+      <aside class="sidebar">
+        <div class="brand"><span class="brand-mark">R</span><div><strong>REMOTION</strong><small>PRODUCTION</small></div></div>
+        <nav aria-label="Main navigation">
+          <a class="nav-link active" href="#overview">Overview</a>
+          <a class="nav-link" href="#jobs">Job queue</a>
+          <a class="nav-link" href="#assets">Asset library</a>
+        </nav>
+        <div class="sidebar-footer"><span class="status-dot"></span> Local instance <small>127.0.0.1</small></div>
+      </aside>
+      <main class="main">
+        <header class="topbar">
+          <div><p class="eyebrow">WORKSPACE / LOCAL</p><h1>Production dashboard</h1><p class="subheading">Monitor queued work and review your media catalog.</p></div>
+          <button id="refresh-button" class="button secondary">Refresh data</button>
+        </header>
+        <section id="overview" class="section">
+          <div class="section-heading"><div><p class="eyebrow">AT A GLANCE</p><h2>Queue overview</h2></div><span id="last-updated" class="muted">Waiting for data</span></div>
+          <div class="stat-grid">
+            <article class="stat-card"><span>Queued</span><strong id="count-queued">—</strong><small>Waiting for a worker</small></article>
+            <article class="stat-card"><span>Processing</span><strong id="count-processing">—</strong><small>Currently active</small></article>
+            <article class="stat-card"><span>Completed</span><strong id="count-completed">—</strong><small>Finished successfully</small></article>
+            <article class="stat-card"><span>Failed</span><strong id="count-failed">—</strong><small>Needs review or retry</small></article>
+          </div>
+          <div class="notice"><strong>Worker status:</strong> This dashboard monitors and manages queue records. Job execution is not connected yet; queued jobs will remain queued until a production worker is added.</div>
+        </section>
+        <section id="jobs" class="section">
+          <div class="section-heading"><div><p class="eyebrow">BATCH ENGINE</p><h2>Job queue</h2></div>
+            <div class="toolbar"><select id="job-status" aria-label="Filter jobs"><option value="">All statuses</option><option>queued</option><option>processing</option><option>completed</option><option>failed</option><option>cancelled</option></select><button id="jobs-refresh" class="button secondary">Reload</button></div>
+          </div>
+          <div class="table-wrap"><table><thead><tr><th>Job</th><th>Type</th><th>Status</th><th>Progress</th><th>Attempts</th><th>Created</th><th></th></tr></thead><tbody id="jobs-body"><tr><td colspan="7" class="empty">Loading jobs…</td></tr></tbody></table></div>
+          <div id="job-detail" class="detail-panel hidden"><div class="detail-header"><div><p class="eyebrow">SELECTED JOB</p><h3 id="detail-title">Job details</h3></div><button id="close-detail" class="icon-button" aria-label="Close details">×</button></div><div id="detail-meta" class="detail-meta"></div><h4>Execution logs</h4><pre id="job-logs" class="logs">Select a job to inspect its logs.</pre><div id="detail-actions"></div></div>
+        </section>
+        <section id="assets" class="section">
+          <div class="section-heading"><div><p class="eyebrow">MEDIA MANAGEMENT</p><h2>Asset library</h2></div><span id="asset-total" class="muted">0 assets</span></div>
+          <div class="toolbar asset-toolbar"><input id="asset-query" type="search" placeholder="Search filename, category, or tags…" /><select id="asset-kind" aria-label="Filter asset type"><option value="">All media</option><option value="image">Images</option><option value="video">Videos</option><option value="audio">Audio</option></select><button id="assets-refresh" class="button secondary">Search</button></div>
+          <div id="assets-grid" class="asset-grid"><div class="empty">Loading asset catalog…</div></div>
+        </section>
+        <footer class="footer">Remotion Generate Video · Local-first dashboard · Auto-refresh every 10 seconds</footer>
+      </main>
+    </div>
+    <script src="/app.js" defer></script>
+  </body>
+</html>
