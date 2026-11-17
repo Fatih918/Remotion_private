@@ -75,12 +75,9 @@ export function createProductionDashboardServer(options: ProductionDashboardOpti
 
       if (request.method === "GET" && pathname === "/api/overview") {
         const counts = Object.fromEntries(
-          BATCH_JOB_STATUSES.map((status) => [status, queue.list({ status, limit: 500 }).length]),
+          BATCH_JOB_STATUSES.map((status) => [status, queue.count(status)]),
         ) as Record<BatchJobStatus, number>;
-        sendJson(response, 200, {
-          counts,
-          total: Object.values(counts).reduce((sum, count) => sum + count, 0),
-        });
+        sendJson(response, 200, { counts, total: queue.count() });
         return;
       }
 
