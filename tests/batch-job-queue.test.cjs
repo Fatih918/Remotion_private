@@ -5,12 +5,12 @@ const os = require("node:os");
 const path = require("node:path");
 const { SqliteBatchJobQueue } = require("../.test-build/features/batch/SqliteBatchJobQueue.js");
 
-async function withQueue(callback) {
+async function withQueue(callback, options = {}) {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), "remotion-batch-"));
   const databasePath = path.join(directory, "data", "jobs.sqlite");
   let queue;
   try {
-    queue = new SqliteBatchJobQueue(databasePath);
+    queue = new SqliteBatchJobQueue(databasePath, options);
     await callback(queue, databasePath);
   } finally {
     queue?.close();
@@ -111,6 +111,20 @@ test("recovers expired worker leases and fails jobs after retry exhaustion", asy
     assert.equal(queue.getById(retryable.id).status, "queued");
     assert.equal(queue.getById(exhausted.id).status, "failed");
     assert.equal(queue.claimNext("worker-2"), null);
+  }, { maxConcurrent: 2 });
+});
+
+test("enforces the configured concurrency cap across queue connections", async () => {
+  await withQueue(async (queue, databasePath) => {
+    const otherConnection = new SqliteBatchJobQueue(databasePath, { maxConcurrent: 1 });
+    try {
+      queue.enqueue({ type: "render", payload: { index: 1 } });
+      queue.enqueue({ type: "render", payload: { index: 2 } });
+      assert.ok(queue.claimNext("worker-1"));
+      assert.equal(otherConnection.claimNext("worker-2"), null);
+    } finally {
+      otherConnection.close();
+    }
   });
 });
 
