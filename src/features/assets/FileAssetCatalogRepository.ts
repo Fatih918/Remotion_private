@@ -52,7 +52,9 @@ export class FileAssetCatalogRepository {
     try {
       parsedJson = JSON.parse(await readFile(filePath, "utf8"));
     } catch (error) {
-      throw new Error(`Unable to read asset catalog record at ${filePath}.`, { cause: error });
+      const wrappedError = new Error(`Unable to read asset catalog record at ${filePath}.`);
+      (wrappedError as Error & { cause?: unknown }).cause = error;
+      throw wrappedError;
     }
 
     const record = assetRecordSchema.parse(parsedJson);
@@ -84,9 +86,11 @@ export class FileAssetCatalogRepository {
     } catch (error) {
       await rm(temporaryPath, { force: true });
       if (createOnly) {
-        throw new Error(`Asset record "${record.id}" already exists or cannot be created.`, {
-          cause: error,
-        });
+        const wrappedError = new Error(
+          `Asset record "${record.id}" already exists or cannot be created.`,
+        );
+        (wrappedError as Error & { cause?: unknown }).cause = error;
+        throw wrappedError;
       }
       throw error;
     }
