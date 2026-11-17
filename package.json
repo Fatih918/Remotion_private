@@ -5,7 +5,7 @@
   "repository": {},
   "license": "UNLICENSED",
   "engines": {
-    "node": "^20.19.0 || ^22.13.0 || >=24"
+    "node": "^22.13.1 || >=24"
   },
   "private": true,
   "dependencies": {
@@ -32,7 +32,7 @@
     "build": "remotion bundle",
     "upgrade": "remotion upgrade",
     "lint": "eslint src && tsc",
-    "test": "tsc --module commonjs --moduleResolution node --target ES2022 --strict --esModuleInterop --skipLibCheck --rootDir src --outDir .test-build src/features/ollama/OllamaTextGenerationProvider.ts src/features/script/generateMarketingScript.ts src/features/voiceover/EdgeTTSProvider.ts src/features/subtitles/WhisperSubtitleProvider.ts src/features/workflow/generate-marketing-voiceover.ts src/schemas/asset.ts src/features/assets/scanAssetDirectory.ts src/features/assets/importAssetFile.ts src/features/assets/FileAssetCatalogRepository.ts src/features/assets/selectAssets.ts && node --test tests/ollama-provider.test.cjs tests/script-generation.test.cjs tests/voiceover-provider.test.cjs tests/subtitle-provider.test.cjs tests/asset-schema.test.cjs tests/asset-importer.test.cjs tests/asset-catalog-repository.test.cjs tests/asset-selection.test.cjs",
+    "test": "tsc --module commonjs --moduleResolution node --target ES2022 --strict --esModuleInterop --skipLibCheck --rootDir src --outDir .test-build src/features/ollama/OllamaTextGenerationProvider.ts src/features/script/generateMarketingScript.ts src/features/voiceover/EdgeTTSProvider.ts src/features/subtitles/WhisperSubtitleProvider.ts src/features/workflow/generate-marketing-voiceover.ts src/schemas/asset.ts src/features/assets/scanAssetDirectory.ts src/features/assets/importAssetFile.ts src/features/assets/FileAssetCatalogRepository.ts src/features/assets/selectAssets.ts src/features/batch/SqliteBatchJobQueue.ts && node --test tests/ollama-provider.test.cjs tests/script-generation.test.cjs tests/voiceover-provider.test.cjs tests/subtitle-provider.test.cjs tests/asset-schema.test.cjs tests/asset-importer.test.cjs tests/asset-catalog-repository.test.cjs tests/asset-selection.test.cjs tests/batch-job-queue.test.cjs",
     "generate:script": "tsc --module commonjs --moduleResolution node --target ES2022 --strict --esModuleInterop --skipLibCheck --rootDir src --outDir .workflow-build src/features/workflow/generate-marketing-script.ts && node .workflow-build/features/workflow/generate-marketing-script.js",
     "generate:voiceover": "tsc --module commonjs --moduleResolution node --target ES2022 --strict --esModuleInterop --skipLibCheck --rootDir src --outDir .workflow-build src/features/workflow/generate-marketing-voiceover.ts && node .workflow-build/features/workflow/generate-marketing-voiceover.js"
   },
