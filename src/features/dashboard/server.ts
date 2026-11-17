@@ -1,4 +1,6 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import { readFile } from "node:fs/promises";
+import { join, resolve } from "node:path";
 import type { SqliteBatchJobQueue, BatchJobStatus } from "../batch/SqliteBatchJobQueue";
 import type { FileAssetCatalogRepository } from "../assets/FileAssetCatalogRepository";
 import { BATCH_JOB_STATUSES } from "../batch/SqliteBatchJobQueue";
@@ -42,8 +44,6 @@ async function serveStatic(pathname: string, response: ServerResponse): Promise<
   const contentType = MIME_TYPES[assetPath];
   if (!contentType) return false;
 
-  const { readFile } = await import("node:fs/promises");
-  const { resolve, join } = await import("node:path");
   const filePath = join(resolve("public/dashboard"), assetPath.slice(1));
   try {
     const content = await readFile(filePath);
@@ -124,6 +124,18 @@ export function createProductionDashboardServer(options: ProductionDashboardOpti
         const state = url.searchParams.get("state") ?? undefined;
         const licenseStatus = url.searchParams.get("licenseStatus") ?? undefined;
         const limit = readQueryInteger(url.searchParams.get("limit"), 50, 200);
+        if (kind && !["image", "video", "audio"].includes(kind)) {
+          sendError(response, 400, "Invalid asset kind filter.");
+          return;
+        }
+        if (state && !["available", "missing", "archived", "quarantined"].includes(state)) {
+          sendError(response, 400, "Invalid asset state filter.");
+          return;
+        }
+        if (licenseStatus && !["verified", "unknown", "restricted"].includes(licenseStatus)) {
+          sendError(response, 400, "Invalid asset license filter.");
+          return;
+        }
         const result = await assets.search({
           query: url.searchParams.get("query") ?? undefined,
           kind: kind as "image" | "video" | "audio" | undefined,
