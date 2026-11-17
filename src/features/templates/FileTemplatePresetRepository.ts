@@ -36,7 +36,7 @@ export class FileTemplatePresetRepository {
     await this.ensureDirectory();
     const destination = this.filePath(preset.id);
     const temporary = path.join(this.directory, `.${preset.id}.${randomUUID()}.tmp`);
-    await writeFile(temporary, `${JSON.stringify(preset, null, 2)}\\n`, { flag: "wx" });
+    await writeFile(temporary, `${JSON.stringify(preset, null, 2)}\n`, { flag: "wx" });
     try {
       await link(temporary, destination);
       await rm(temporary, { force: true });
@@ -75,7 +75,7 @@ export class FileTemplatePresetRepository {
     const existing = await this.getById(preset.id);
     if (!existing) throw new Error(`Template preset "${preset.id}" does not exist.`);
     const temporary = path.join(this.directory, `.${preset.id}.${randomUUID()}.tmp`);
-    await writeFile(temporary, `${JSON.stringify(preset, null, 2)}\\n`, { flag: "wx" });
+    await writeFile(temporary, `${JSON.stringify(preset, null, 2)}\n`, { flag: "wx" });
     try { await rename(temporary, destination); }
     catch (error) { await rm(temporary, { force: true }); throw error; }
     return preset;
