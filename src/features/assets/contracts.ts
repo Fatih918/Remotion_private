@@ -49,6 +49,7 @@ export type AssetRecord = {
   kind: AssetKind;
   fileName: string;
   storagePath: string;
+  thumbnailPath?: string;
   mimeType: string;
   fileSizeBytes: number;
   checksumSha256: string;
