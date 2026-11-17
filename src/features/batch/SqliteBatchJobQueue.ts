@@ -302,7 +302,7 @@ export class SqliteBatchJobQueue {
     this.database.prepare(`
       UPDATE batch_jobs
       SET status = ?, error = ?, next_run_at = ?, completed_at = ?,
-          updated_at = ?, worker_id = NULL, lease_expires_at = NULL,
+          updated_at = ?, worker_id = NULL, lease_expires_at = NULL
       WHERE id = ? AND status = 'processing' AND worker_id = ?
     `).run(
       current.cancelRequested ? "cancelled" : retry ? "queued" : "failed",
@@ -324,19 +324,26 @@ export class SqliteBatchJobQueue {
     if (["completed", "failed", "cancelled"].includes(job.status)) return "already-finished";
     const now = new Date().toISOString();
     if (job.status === "queued") {
-      this.database.prepare(`
+      const result = this.database.prepare(`
         UPDATE batch_jobs SET status = 'cancelled', completed_at = ?, updated_at = ?
         WHERE id = ? AND status = 'queued'
       `).run(now, now, id);
-      this.addLog(id, "warn", "Queued job cancelled.");
-      return "cancelled";
+      if (result.changes === 1) {
+        this.addLog(id, "warn", "Queued job cancelled.");
+        return "cancelled";
+      }
     }
-    this.database.prepare(`
+    const request = this.database.prepare(`
       UPDATE batch_jobs SET cancel_requested = 1, updated_at = ?
       WHERE id = ? AND status = 'processing'
     `).run(now, id);
-    this.addLog(id, "warn", "Cancellation requested; worker must stop cooperatively.");
-    return "requested";
+    if (request.changes === 1) {
+      this.addLog(id, "warn", "Cancellation requested; worker must stop cooperatively.");
+      return "requested";
+    }
+    const latest = this.getById(id);
+    if (!latest) return "not-found";
+    return ["completed", "failed", "cancelled"].includes(latest.status) ? "already-finished" : "not-found";
   }
 
   isCancellationRequested(id: string, workerId: string): boolean {
