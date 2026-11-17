@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { mkdirSync } from "node:fs";
+import { createRequire } from "node:module";
 import path from "node:path";
 
 // Node 22.13+ exposes SQLite without an additional native npm dependency.
@@ -15,7 +16,8 @@ type SqliteDatabase = {
   prepare(sql: string): SqliteStatement;
   close(): void;
 };
-const { DatabaseSync } = require("node:sqlite") as {
+const loadNodeModule = createRequire(__filename);
+const { DatabaseSync } = loadNodeModule("node:sqlite") as {
   DatabaseSync: new (location: string) => SqliteDatabase;
 };
 
