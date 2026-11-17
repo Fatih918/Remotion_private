@@ -42,7 +42,7 @@ function getExpectedDurationFrames(props: Record<string, unknown> | null): numbe
   if (!props) return null;
   const durations = props.voiceoverDurationsInFrames as Record<string, number> | undefined;
   if (durations) return Object.values(durations).reduce((sum, value) => sum + value, 0);
-  return 45 * 30;
+  return null;
 }
 
 function validateSubtitleCues(
@@ -55,18 +55,18 @@ function validateSubtitleCues(
     return;
   }
   const subtitles = props.subtitles as Record<string, Array<{ startFrame: number; endFrame: number; text: string }>>;
-  const defaultDurations = { hook: 150, problem: 300, solution: 360, benefits: 300, callToAction: 240 };
-  const durations = sceneDurations ?? defaultDurations;
+  const sceneNames = ["hook", "problem", "solution", "benefits", "callToAction"];
+  const durations = sceneDurations;
   let cueCount = 0;
   const errors: string[] = [];
-  for (const scene of Object.keys(defaultDurations)) {
+  for (const scene of sceneNames) {
     const cues = subtitles[scene] ?? [];
     cueCount += cues.length;
     let previousStart = -1;
     for (const [index, cue] of cues.entries()) {
       if (!Number.isInteger(cue.startFrame) || !Number.isInteger(cue.endFrame) ||
           cue.startFrame < 0 || cue.endFrame <= cue.startFrame ||
-          cue.endFrame > durations[scene] || cue.startFrame < previousStart ||
+          (durations !== null && cue.endFrame > durations[scene]) || cue.startFrame < previousStart ||
           !cue.text.trim()) {
         errors.push(`${scene} cue ${index + 1} has invalid timing or text`);
       }
@@ -75,7 +75,7 @@ function validateSubtitleCues(
   }
   addCheck(checks, errors.length
     ? { id: "subtitle-cues", status: "failed", message: errors.slice(0, 5).join("; "), actual: errors.length, expected: "all cues within their scene and ordered" }
-    : { id: "subtitle-cues", status: "passed", message: "Subtitle cue timing and text are valid.", actual: cueCount });
+    : { id: "subtitle-cues", status: sceneDurations ? "passed" : "warning", message: sceneDurations ? "Subtitle cue timing and text are valid." : "Subtitle cue structure is valid; scene duration bounds were not checked because voice-over durations are absent from props.", actual: cueCount });
 }
 
 export async function runVideoQualityCheck(options: VideoQualityOptions): Promise<VideoQualityReport> {
@@ -113,8 +113,8 @@ export async function runVideoQualityCheck(options: VideoQualityOptions): Promis
       const parsed: unknown = JSON.parse(await readFile(resolve(options.propsPath), "utf8"));
       const validated = marketingVideoSchema.parse(parsed);
       props = validated as unknown as Record<string, unknown>;
-      const voiceoverDurations = validated.voiceoverDurationsInFrames ?? { hook:150, problem:300, solution:360, benefits:300, callToAction:240 };
-      sceneDurations = voiceoverDurations;
+      const voiceoverDurations = validated.voiceoverDurationsInFrames;
+      sceneDurations = voiceoverDurations ? { ...voiceoverDurations } : null;
       addCheck(checks, { id: "composition-props", status: "passed", message: "Composition props match the marketing video schema." });
     } catch (error) {
       const message = error instanceof Error ? error.message : "Invalid props file.";
