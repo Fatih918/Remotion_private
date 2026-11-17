@@ -49,6 +49,12 @@ test("claims the next due job, tracks progress, and completes it", async () => {
     assert.equal(progressed.progress, 45);
     assert.throws(() => queue.updateProgress(job.id, "worker-2", 50), /not owned/);
 
+    const leaseBeforeRenewal = progressed.leaseExpiresAt;
+    const renewed = queue.renewLease(job.id, "worker-1", 5_000);
+    assert.ok(Date.parse(renewed.leaseExpiresAt) > Date.now() + 3_000);
+    assert.throws(() => queue.renewLease(job.id, "worker-2"), /not owned/);
+    assert.notEqual(renewed.leaseExpiresAt, leaseBeforeRenewal);
+
     const completed = queue.complete(job.id, "worker-1");
     assert.equal(completed.status, "completed");
     assert.equal(completed.progress, 100);

@@ -5,13 +5,14 @@
 `BatchWorker` claims due jobs from `SqliteBatchJobQueue`, dispatches by job type, and owns the job until it completes, fails, or is cancelled. It exposes a cooperative context with:
 
 - `reportProgress()` to update progress and renew the worker lease.
+- An automatic heartbeat that renews the lease every one-third of the configured lease duration (minimum 250 ms), even while a handler is waiting on a long-running operation.
 - `log()` to append job logs.
 - `throwIfCancelled()` to check the persisted cancellation request and abort the handler signal.
 - A retry delay policy; attempt limits and final status remain controlled by the queue.
 
 The worker calls `recoverExpiredJobs()` once when its polling loop starts. The default polling interval is 1 second, lease is 60 seconds, and retry delay is 5 seconds. Keep queue concurrency at 1 for the current local media-generation workload.
 
-Shutdown is graceful: `stop()` prevents another job from being claimed but lets the active handler finish. A handler must call `throwIfCancelled()` between long-running steps to respond promptly to dashboard cancellation. External child processes should also be terminated when the supplied AbortSignal fires.
+Shutdown is graceful: `stop()` prevents another job from being claimed but lets the active handler finish. The heartbeat also checks persisted cancellation requests and aborts the supplied signal. A handler must still observe `signal` and call `throwIfCancelled()` between long-running steps to respond promptly to dashboard cancellation. External child processes should be terminated when the supplied AbortSignal fires. If lease renewal fails (for example, the worker lost ownership), the signal is aborted; handlers must not continue producing side effects after abort.
 
 ## Pipeline orchestration
 
