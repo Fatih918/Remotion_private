@@ -1,0 +1,148 @@
+import { randomUUID } from "node:crypto";
+import type { BatchJob } from "./SqliteBatchJobQueue";
+
+export type WorkerQueue = {
+  claimNext(workerId: string, leaseMs?: number): BatchJob | null;
+  updateProgress(id: string, workerId: string, progress: number, leaseMs?: number): BatchJob;
+  complete(id: string, workerId: string): BatchJob;
+  fail(id: string, workerId: string, error: unknown, retryDelayMs?: number): BatchJob;
+  markCancelled(id: string, workerId: string): BatchJob;
+  isCancellationRequested(id: string, workerId: string): boolean;
+  recoverExpiredJobs(now?: string): number;
+  addLog(jobId: string, level: "debug" | "info" | "warn" | "error", message: string): unknown;
+};
+
+export type BatchJobContext = {
+  job: BatchJob;
+  signal: AbortSignal;
+  reportProgress(progress: number, message?: string): void;
+  log(level: "debug" | "info" | "warn" | "error", message: string): void;
+  throwIfCancelled(): void;
+};
+
+export type BatchJobHandler = (context: BatchJobContext) => Promise<unknown>;
+
+export type BatchWorkerOptions = {
+  queue: WorkerQueue;
+  handlers: Record<string, BatchJobHandler>;
+  workerId?: string;
+  pollIntervalMs?: number;
+  leaseMs?: number;
+  retryDelayMs?: (attempt: number) => number;
+  onError?: (error: unknown) => void;
+};
+
+export class BatchWorker {
+  private readonly queue: WorkerQueue;
+  private readonly handlers: Record<string, BatchJobHandler>;
+  private readonly workerId: string;
+  private readonly pollIntervalMs: number;
+  private readonly leaseMs: number;
+  private readonly retryDelayMs: (attempt: number) => number;
+  private readonly onError: (error: unknown) => void;
+  private running = false;
+  private activeController: AbortController | null = null;
+
+  constructor(options: BatchWorkerOptions) {
+    this.queue = options.queue;
+    this.handlers = options.handlers;
+    this.workerId = options.workerId ?? `worker-${randomUUID()}`;
+    this.pollIntervalMs = options.pollIntervalMs ?? 1_000;
+    this.leaseMs = options.leaseMs ?? 60_000;
+    this.retryDelayMs = options.retryDelayMs ?? (() => 5_000);
+    this.onError = options.onError ?? (() => undefined);
+
+    if (!this.workerId.trim()) throw new Error("Batch worker ID is required.");
+    if (!Number.isSafeInteger(this.pollIntervalMs) || this.pollIntervalMs < 50) {
+      throw new Error("Batch worker poll interval must be at least 50 milliseconds.");
+    }
+    if (!Number.isSafeInteger(this.leaseMs) || this.leaseMs < 1_000) {
+      throw new Error("Batch worker lease must be at least 1000 milliseconds.");
+    }
+  }
+
+  get id(): string {
+    return this.workerId;
+  }
+
+  async runOnce(): Promise<boolean> {
+    const job = this.queue.claimNext(this.workerId, this.leaseMs);
+    if (!job) return false;
+
+    const handler = this.handlers[job.type];
+    if (!handler) {
+      this.queue.fail(job.id, this.workerId, new Error(`No handler registered for job type "${job.type}".`));
+      return true;
+    }
+
+    const controller = new AbortController();
+    this.activeController = controller;
+    const assertOwned = () => {
+      if (this.queue.isCancellationRequested(job.id, this.workerId)) {
+        controller.abort();
+        throw new Error("Batch job cancellation requested.");
+      }
+    };
+    const context: BatchJobContext = {
+      job,
+      signal: controller.signal,
+      reportProgress: (progress, message) => {
+        assertOwned();
+        this.queue.updateProgress(job.id, this.workerId, progress, this.leaseMs);
+        if (message?.trim()) this.queue.addLog(job.id, "info", message);
+      },
+      log: (level, message) => {
+        if (!message.trim()) throw new Error("Batch worker log message is required.");
+        this.queue.addLog(job.id, level, message);
+      },
+      throwIfCancelled: assertOwned,
+    };
+
+    try {
+      this.queue.addLog(job.id, "info", `Worker "${this.workerId}" started handler "${job.type}".`);
+      await handler(context);
+      if (this.queue.isCancellationRequested(job.id, this.workerId)) {
+        this.queue.markCancelled(job.id, this.workerId);
+      } else {
+        this.queue.complete(job.id, this.workerId);
+      }
+    } catch (error) {
+      try {
+        if (this.queue.isCancellationRequested(job.id, this.workerId)) {
+          this.queue.markCancelled(job.id, this.workerId);
+        } else {
+          this.queue.fail(job.id, this.workerId, error, this.retryDelayMs(job.attempts));
+        }
+      } catch (queueError) {
+        this.onError(queueError);
+      }
+      this.onError(error);
+    } finally {
+      this.activeController = null;
+    }
+
+    return true;
+  }
+
+  async start(): Promise<void> {
+    if (this.running) throw new Error("Batch worker is already running.");
+    this.running = true;
+    this.queue.recoverExpiredJobs();
+    while (this.running) {
+      try {
+        const processed = await this.runOnce();
+        if (!processed && this.running) {
+          await new Promise<void>((resolve) => setTimeout(resolve, this.pollIntervalMs));
+        }
+      } catch (error) {
+        this.onError(error);
+        if (this.running) await new Promise<void>((resolve) => setTimeout(resolve, this.pollIntervalMs));
+      }
+    }
+  }
+
+  stop(): void {
+    this.running = false;
+    this.activeController?.abort();
+  }
+}
