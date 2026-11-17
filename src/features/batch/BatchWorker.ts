@@ -4,6 +4,7 @@ import type { BatchJob } from "./SqliteBatchJobQueue";
 export type WorkerQueue = {
   claimNext(workerId: string, leaseMs?: number): BatchJob | null;
   updateProgress(id: string, workerId: string, progress: number, leaseMs?: number): BatchJob;
+  renewLease(id: string, workerId: string, leaseMs?: number): BatchJob;
   complete(id: string, workerId: string): BatchJob;
   fail(id: string, workerId: string, error: unknown, retryDelayMs?: number): BatchJob;
   markCancelled(id: string, workerId: string): BatchJob;
@@ -96,6 +97,17 @@ export class BatchWorker {
       throwIfCancelled: assertOwned,
     };
 
+    const heartbeatIntervalMs = Math.max(250, Math.floor(this.leaseMs / 3));
+    const heartbeat = setInterval(() => {
+      try {
+        assertOwned();
+        this.queue.renewLease(job.id, this.workerId, this.leaseMs);
+      } catch (error) {
+        controller.abort();
+        this.onError(error);
+      }
+    }, heartbeatIntervalMs);
+
     try {
       this.queue.addLog(job.id, "info", `Worker "${this.workerId}" started handler "${job.type}".`);
       await handler(context);
@@ -115,6 +127,8 @@ export class BatchWorker {
         this.onError(queueError);
       }
       this.onError(error);
+    } finally {
+      clearInterval(heartbeat);
     }
 
     return true;
