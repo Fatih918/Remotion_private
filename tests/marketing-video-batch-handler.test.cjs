@@ -1,0 +1,131 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs/promises");
+const os = require("node:os");
+const path = require("node:path");
+const { randomUUID } = require("node:crypto");
+const { createMarketingVideoBatchHandler } = require("../.test-build/features/batch/MarketingVideoBatchHandler.js");
+
+function createPreset(overrides = {}) {
+  const now = new Date().toISOString();
+  return {
+    id: "vertical-marketing",
+    name: "Vertical Marketing",
+    compositionId: "MarketingVideo",
+    format: { width: 720, height: 1280, fps: 30 },
+    render: { codec: "h264", concurrency: 1 },
+    style: { accentColor: "#F97316", backgroundColor: "#111827", textColor: "#FFFFFF" },
+    createdAt: now,
+    updatedAt: now,
+    ...overrides,
+  };
+}
+
+function createContext(payload) {
+  const calls = [];
+  return {
+    job: { id: randomUUID(), payload },
+    signal: new AbortController().signal,
+    reportProgress: (...args) => calls.push(["progress", ...args]),
+    log: (...args) => calls.push(["log", ...args]),
+    throwIfCancelled: () => undefined,
+    calls,
+  };
+}
+
+const brief = {
+  brandName: "Credo",
+  productName: "Starter Pack",
+  productDescription: "A practical digital product for new users.",
+  targetAudience: "Beginner creators",
+  keyFeatures: ["Simple", "Practical"],
+  tone: "educational",
+  objective: "awareness",
+};
+
+test("marketing batch handler runs script, voice-over, subtitles, render, QC and output registration", async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "marketing-batch-"));
+  const publicDirectory = path.join(root, "public");
+  const workspaceDirectory = path.join(root, "jobs");
+  const context = createContext({ brief, presetId: "vertical-marketing" });
+  const calls = [];
+  const handler = createMarketingVideoBatchHandler({
+    publicDirectory,
+    workspaceDirectory,
+    textProvider: {
+      generateText: async () => JSON.stringify({
+        hook: "A better way to work.",
+        problem: "Manual work takes too much time.",
+        solution: "Use a simpler workflow.",
+        benefits: ["Save time", "Stay organized"],
+        callToAction: "Start today.",
+      }),
+    },
+    voiceoverProvider: {
+      synthesize: async ({ outputPath }) => {
+        await fs.mkdir(path.dirname(outputPath), { recursive: true });
+        await fs.writeFile(outputPath, Buffer.from("mock-audio"));
+        calls.push(["voice", outputPath]);
+      },
+    },
+    subtitleProvider: {
+      transcribeMany: async (audioPaths) => {
+        calls.push(["transcribe", audioPaths.length]);
+        return audioPaths.map(() => []);
+      },
+    },
+    presets: { getById: async () => createPreset() },
+    renderVideo: async (request) => {
+      calls.push(["render", request.compositionId, request.preset.render.codec]);
+      await fs.mkdir(path.dirname(request.outputPath), { recursive: true });
+      await fs.writeFile(request.outputPath, Buffer.from([0, 0, 0, 8, 0x66, 0x74, 0x79, 0x70, 0x6d, 0x70, 0x34, 0x32]));
+    },
+    qualityCheck: async () => ({
+      status: "passed",
+      filePath: "mock.mp4",
+      fileSizeBytes: 12,
+      checkedAt: new Date().toISOString(),
+      checks: [],
+    }),
+    outputManager: {
+      register: async (input) => {
+        calls.push(["register", input.qcStatus]);
+        return { id: "output-1", ...input };
+      },
+    },
+  });
+
+  try {
+    const result = await handler(context);
+    assert.equal(result.id, "output-1");
+    assert.equal(calls.filter(([name]) => name === "voice").length, 5);
+    assert.deepEqual(calls.find(([name]) => name === "transcribe"), ["transcribe", 5]);
+    assert.ok(calls.some(([name]) => name === "render"));
+    assert.ok(calls.some(([name]) => name === "register"));
+    const propsPath = path.join(workspaceDirectory, context.job.id, "composition-props.json");
+    const props = JSON.parse(await fs.readFile(propsPath, "utf8"));
+    assert.equal(props.voiceover.hook, `voiceover/batch/${context.job.id}/hook.mp3`);
+    assert.equal(props.subtitles.callToAction.length, 0);
+    assert.ok(context.calls.some(([name, progress]) => name === "progress" && progress === 100));
+  } finally {
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});
+
+test("marketing batch handler rejects unsupported preset formats before generating media", async () => {
+  let generationCalled = false;
+  const handler = createMarketingVideoBatchHandler({
+    textProvider: {
+      generateText: async () => { generationCalled = true; return "{}"; },
+    },
+    voiceoverProvider: { synthesize: async () => undefined },
+    subtitleProvider: { transcribeMany: async () => [] },
+    presets: { getById: async () => createPreset({ format: { width: 1080, height: 1920, fps: 30 } }) },
+    renderVideo: async () => undefined,
+    outputManager: { register: async () => ({}) },
+    qualityCheck: async () => ({ status: "passed", filePath: "", fileSizeBytes: 1, checkedAt: "", checks: [] }),
+  });
+  const context = createContext({ brief, presetId: "vertical-marketing" });
+  await assert.rejects(handler(context), /720x1280, 30 FPS/);
+  assert.equal(generationCalled, false);
+});
