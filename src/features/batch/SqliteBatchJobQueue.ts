@@ -299,6 +299,19 @@ export class SqliteBatchJobQueue {
     return this.getById(id)!;
   }
 
+  renewLease(id: string, workerId: string, leaseMs = DEFAULT_LEASE_MS): BatchJob {
+    if (!Number.isSafeInteger(leaseMs) || leaseMs < 1_000) {
+      throw new Error("Batch job lease must be at least 1000 milliseconds.");
+    }
+    const now = new Date();
+    const result = this.database.prepare(`
+      UPDATE batch_jobs SET lease_expires_at = ?, updated_at = ?
+      WHERE id = ? AND status = 'processing' AND worker_id = ?
+    `).run(new Date(now.getTime() + leaseMs).toISOString(), now.toISOString(), id, workerId);
+    if (result.changes !== 1) throw new Error("Batch job is not owned by this worker or is no longer processing.");
+    return this.getById(id)!;
+  }
+
   complete(id: string, workerId: string): BatchJob {
     const now = new Date().toISOString();
     const result = this.database.prepare(`
