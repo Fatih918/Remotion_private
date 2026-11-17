@@ -42,7 +42,9 @@ export class FileTemplatePresetRepository {
       await rm(temporary, { force: true });
     } catch (error) {
       await rm(temporary, { force: true });
-      throw new Error(`Template preset "${preset.id}" already exists or cannot be created.`, { cause: error });
+      const wrappedError = new Error(`Template preset "${preset.id}" already exists or cannot be created.`);
+      (wrappedError as Error & { cause?: unknown }).cause = error;
+      throw wrappedError;
     }
     return preset;
   }
