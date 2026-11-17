@@ -80,7 +80,9 @@ export async function processAssetRecord(
   const streams = Array.isArray(probe.streams) ? probe.streams : [];
   const visualStream = streams.find((stream) => stream.codec_type === "video");
   const audioStream = streams.find((stream) => stream.codec_type === "audio");
-  const duration = positive(Number(visualStream?.duration ?? audioStream?.duration ?? probe.format?.duration));
+  const duration = record.kind === "image"
+    ? undefined
+    : positive(Number(visualStream?.duration ?? audioStream?.duration ?? probe.format?.duration));
   const media: AssetRecord["media"] = {
     ...(positive(visualStream?.width) ? { width: Math.floor(visualStream!.width!) } : {}),
     ...(positive(visualStream?.height) ? { height: Math.floor(visualStream!.height!) } : {}),
