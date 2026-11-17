@@ -1,0 +1,90 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { BatchWorker } = require("../.test-build/features/batch/BatchWorker.js");
+
+function createQueue(overrides = {}) {
+  const job = {
+    id: "job-1", type: "render", payload: {}, status: "processing", progress: 0,
+    attempts: 1, maxAttempts: 3, workerId: "worker-test", error: null,
+    cancelRequested: false, createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(), startedAt: new Date().toISOString(),
+    completedAt: null, nextRunAt: new Date().toISOString(), leaseExpiresAt: null,
+  };
+  const calls = [];
+  const queue = {
+    claimNext: () => overrides.noJob ? null : job,
+    updateProgress: (...args) => { calls.push(["progress", ...args]); return job; },
+    complete: (...args) => { calls.push(["complete", ...args]); return job; },
+    fail: (...args) => { calls.push(["fail", ...args]); return job; },
+    markCancelled: (...args) => { calls.push(["cancelled", ...args]); return job; },
+    isCancellationRequested: () => Boolean(overrides.cancelled),
+    recoverExpiredJobs: () => 0,
+    addLog: (...args) => calls.push(["log", ...args]),
+    calls,
+  };
+  return queue;
+}
+
+test("worker returns false when no job is available", async () => {
+  const queue = createQueue({ noJob: true });
+  const worker = new BatchWorker({ queue, handlers: {}, workerId: "worker-test" });
+  assert.equal(await worker.runOnce(), false);
+  assert.equal(queue.calls.length, 0);
+});
+
+test("worker dispatches handler and completes the claimed job", async () => {
+  const queue = createQueue();
+  let receivedJobId;
+  const worker = new BatchWorker({
+    queue,
+    workerId: "worker-test",
+    handlers: {
+      render: async (context) => {
+        receivedJobId = context.job.id;
+        context.reportProgress(50, "Halfway");
+      },
+    },
+  });
+
+  assert.equal(await worker.runOnce(), true);
+  assert.equal(receivedJobId, "job-1");
+  assert.equal(queue.calls.some(([name]) => name === "progress"), true);
+  assert.equal(queue.calls.some(([name]) => name === "complete"), true);
+  assert.equal(queue.calls.some(([name]) => name === "fail"), false);
+});
+
+test("worker fails jobs without a registered handler", async () => {
+  const queue = createQueue();
+  const worker = new BatchWorker({ queue, handlers: {}, workerId: "worker-test" });
+  await worker.runOnce();
+  const failure = queue.calls.find(([name]) => name === "fail");
+  assert.ok(failure);
+  assert.match(String(failure[3]), /No handler registered/);
+});
+
+test("worker records handler failures for queue retry policy", async () => {
+  const queue = createQueue();
+  const worker = new BatchWorker({
+    queue,
+    workerId: "worker-test",
+    retryDelayMs: (attempt) => attempt * 2_000,
+    handlers: { render: async () => { throw new Error("renderer crashed"); } },
+  });
+  await worker.runOnce();
+  const failure = queue.calls.find(([name]) => name === "fail");
+  assert.ok(failure);
+  assert.match(String(failure[3]), /renderer crashed/);
+  assert.equal(failure[4], 2_000);
+});
+
+test("worker marks a job cancelled when cancellation is requested", async () => {
+  const queue = createQueue({ cancelled: true });
+  const worker = new BatchWorker({
+    queue,
+    workerId: "worker-test",
+    handlers: { render: async (context) => context.throwIfCancelled() },
+  });
+  await worker.runOnce();
+  assert.equal(queue.calls.some(([name]) => name === "cancelled"), true);
+  assert.equal(queue.calls.some(([name]) => name === "complete"), false);
+});
