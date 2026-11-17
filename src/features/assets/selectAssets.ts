@@ -125,7 +125,6 @@ export async function selectAssets(
       kind: request.kind,
       state: "available",
       category: request.category,
-      tags: request.requiredTags,
       licenseStatus: request.licensePolicy === "allow-unknown" ? undefined : "verified",
       limit: PAGE_SIZE,
       offset,
@@ -136,8 +135,11 @@ export async function selectAssets(
     if (page.items.length === 0) break;
   } while (offset < total);
 
+  const requiredTags = [...new Set((request.requiredTags ?? []).map((tag) => tag.toLocaleLowerCase()))];
   const eligible = records.filter((asset) => {
     if (asset.license.status === "restricted") return false;
+    const assetTags = new Set(asset.tags.map((tag) => tag.toLocaleLowerCase()));
+    if (!requiredTags.every((tag) => assetTags.has(tag))) return false;
     if (request.licensePolicy !== "allow-unknown" && asset.license.status !== "verified") return false;
     if (request.minWidth !== undefined && (asset.media.width ?? 0) < request.minWidth) return false;
     if (request.minHeight !== undefined && (asset.media.height ?? 0) < request.minHeight) return false;
