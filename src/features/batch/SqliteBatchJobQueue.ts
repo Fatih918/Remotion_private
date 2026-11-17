@@ -119,6 +119,7 @@ function parseJob(row: SqliteRow): BatchJob {
 export class SqliteBatchJobQueue {
   private readonly database: SqliteDatabase;
   private readonly maxConcurrent: number;
+  private closed = false;
 
   constructor(databasePath: string, options: { maxConcurrent?: number } = {}) {
     if (!databasePath.trim()) throw new Error("Batch job database path is required.");
@@ -441,6 +442,8 @@ export class SqliteBatchJobQueue {
   }
 
   close(): void {
+    if (this.closed) return;
     this.database.close();
+    this.closed = true;
   }
 }
