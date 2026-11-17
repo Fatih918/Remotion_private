@@ -103,8 +103,8 @@ test("recovers expired worker leases and fails jobs after retry exhaustion", asy
   await withQueue(async (queue) => {
     const retryable = queue.enqueue({ type: "render", payload: {}, maxAttempts: 2 });
     const exhausted = queue.enqueue({ type: "render", payload: {}, maxAttempts: 1 });
-    queue.claimNext("worker-1");
-    queue.claimNext("worker-1");
+    queue.claimNext("worker-1", 1_000);
+    queue.claimNext("worker-1", 1_000);
 
     const expiredAt = new Date(Date.now() + 2_000).toISOString();
     assert.equal(queue.recoverExpiredJobs(expiredAt), 2);
