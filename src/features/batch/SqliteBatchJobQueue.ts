@@ -118,9 +118,14 @@ function parseJob(row: SqliteRow): BatchJob {
 
 export class SqliteBatchJobQueue {
   private readonly database: SqliteDatabase;
+  private readonly maxConcurrent: number;
 
-  constructor(databasePath: string) {
+  constructor(databasePath: string, options: { maxConcurrent?: number } = {}) {
     if (!databasePath.trim()) throw new Error("Batch job database path is required.");
+    this.maxConcurrent = options.maxConcurrent ?? 1;
+    if (!Number.isSafeInteger(this.maxConcurrent) || this.maxConcurrent < 1 || this.maxConcurrent > 16) {
+      throw new Error("Batch job maxConcurrent must be an integer between 1 and 16.");
+    }
     const resolvedPath = path.resolve(databasePath);
     mkdirSync(path.dirname(resolvedPath), { recursive: true });
     this.database = new DatabaseSync(resolvedPath);
@@ -219,6 +224,11 @@ export class SqliteBatchJobQueue {
     const leaseExpiresAt = new Date(now.getTime() + leaseMs).toISOString();
     this.database.exec("BEGIN IMMEDIATE;");
     try {
+      const active = this.database.prepare("SELECT COUNT(*) AS count FROM batch_jobs WHERE status = 'processing'").get();
+      if (active && asNumber(active.count, "processing_count") >= this.maxConcurrent) {
+        this.database.exec("COMMIT;");
+        return null;
+      }
       const candidate = this.database.prepare(`
         SELECT id FROM batch_jobs
         WHERE status = 'queued' AND next_run_at <= ? AND cancel_requested = 0
@@ -352,27 +362,28 @@ export class SqliteBatchJobQueue {
   recoverExpiredJobs(now = new Date().toISOString()): number {
     if (!Number.isFinite(Date.parse(now))) throw new Error("Recovery timestamp must be a valid date.");
     const rows = this.database.prepare(`
-      SELECT id, attempts, max_attempts FROM batch_jobs
+      SELECT id, attempts, max_attempts, cancel_requested FROM batch_jobs
       WHERE status = 'processing' AND lease_expires_at IS NOT NULL AND lease_expires_at <= ?
     `).all(new Date(now).toISOString());
     for (const row of rows) {
       const id = asString(row.id, "id");
       const attempts = asNumber(row.attempts, "attempts");
       const maxAttempts = asNumber(row.max_attempts, "max_attempts");
-      const retry = attempts < maxAttempts;
+      const cancelRequested = asNumber(row.cancel_requested, "cancel_requested") === 1;
+      const retry = attempts < maxAttempts && !cancelRequested;
       this.database.prepare(`
         UPDATE batch_jobs SET status = ?, worker_id = NULL, lease_expires_at = NULL,
           error = 'Worker lease expired before job completion.',
           next_run_at = ?, completed_at = ?, updated_at = ?
         WHERE id = ? AND status = 'processing'
       `).run(
-        retry ? "queued" : "failed",
+        cancelRequested ? "cancelled" : retry ? "queued" : "failed",
         new Date(now).toISOString(),
         retry ? null : new Date(now).toISOString(),
         new Date(now).toISOString(),
         id,
       );
-      this.addLog(id, "warn", retry ? "Expired worker lease recovered; job re-queued." : "Expired worker lease exhausted retries; job failed.");
+      this.addLog(id, "warn", cancelRequested ? "Expired worker lease closed a cancellation request." : retry ? "Expired worker lease recovered; job re-queued." : "Expired worker lease exhausted retries; job failed.");
     }
     return rows.length;
   }
