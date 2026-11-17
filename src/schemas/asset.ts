@@ -67,6 +67,7 @@ export const assetRecordSchema = z
     kind: z.enum(ASSET_KINDS),
     fileName: z.string().min(1).max(255).refine((name) => !name.includes("/") && !name.includes(backslash), "File name must not contain path separators."),
     storagePath: relativeStoragePathSchema,
+    thumbnailPath: relativeStoragePathSchema.optional(),
     mimeType: mimeTypeSchema,
     fileSizeBytes: z.number().int().positive(),
     checksumSha256: z.string().regex(/^[a-f0-9]{64}$/i),
