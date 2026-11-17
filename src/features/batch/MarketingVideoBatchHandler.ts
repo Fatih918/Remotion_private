@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
 import { marketingBriefSchema, type MarketingBriefInput } from "../../schemas/marketing-brief";
@@ -70,8 +70,8 @@ function assertNotAborted(context: BatchJobContext): void {
   if (context.signal.aborted) throw new Error("Marketing video job was aborted.");
 }
 
-function outputExtension(codec: TemplatePreset["render"]["codec"]): string {
-  return codec === "vp8" || codec === "vp9" ? ".webm" : ".mp4";
+function outputExtension(): string {
+  return ".mp4";
 }
 
 function qcStatus(report: VideoQualityReport): "passed" | "warning" {
@@ -100,6 +100,9 @@ export function createMarketingVideoBatchHandler(
     if (preset.format.width !== 720 || preset.format.height !== 1280 || preset.format.fps !== 30) {
       throw new Error("MarketingVideo currently requires a 720x1280, 30 FPS preset.");
     }
+    if (preset.render.codec !== "h264" && preset.render.codec !== "h265") {
+      throw new Error("MarketingVideo QC currently supports MP4 codecs h264 and h265 only.");
+    }
     if (preset.render.concurrency !== 1) {
       throw new Error("Marketing video batch rendering is restricted to concurrency 1 on the current production profile.");
     }
@@ -107,7 +110,11 @@ export function createMarketingVideoBatchHandler(
     const jobWorkspace = path.join(workspaceDirectory, jobId);
     const audioDirectory = path.join(publicDirectory, "voiceover", "batch", jobId);
     const propsPath = path.join(jobWorkspace, "composition-props.json");
-    const outputPath = path.join(jobWorkspace, `rendered${outputExtension(preset.render.codec)}`);
+    const outputPath = path.join(jobWorkspace, `rendered${outputExtension()}`);
+    await Promise.all([
+      rm(jobWorkspace, { recursive: true, force: true }),
+      rm(audioDirectory, { recursive: true, force: true }),
+    ]);
     await Promise.all([
       mkdir(jobWorkspace, { recursive: true }),
       mkdir(audioDirectory, { recursive: true }),
