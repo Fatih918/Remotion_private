@@ -41,7 +41,6 @@ export class BatchWorker {
   private readonly retryDelayMs: (attempt: number) => number;
   private readonly onError: (error: unknown) => void;
   private running = false;
-  private activeController: AbortController | null = null;
 
   constructor(options: BatchWorkerOptions) {
     this.queue = options.queue;
@@ -76,7 +75,6 @@ export class BatchWorker {
     }
 
     const controller = new AbortController();
-    this.activeController = controller;
     const assertOwned = () => {
       if (this.queue.isCancellationRequested(job.id, this.workerId)) {
         controller.abort();
@@ -118,7 +116,6 @@ export class BatchWorker {
       }
       this.onError(error);
     } finally {
-      this.activeController = null;
     }
 
     return true;
@@ -143,6 +140,5 @@ export class BatchWorker {
 
   stop(): void {
     this.running = false;
-    this.activeController?.abort();
   }
 }
