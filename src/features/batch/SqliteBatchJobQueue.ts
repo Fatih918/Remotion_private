@@ -385,6 +385,7 @@ export class SqliteBatchJobQueue {
 
   recoverExpiredJobs(now = new Date().toISOString()): number {
     if (!Number.isFinite(Date.parse(now))) throw new Error("Recovery timestamp must be a valid date.");
+    const recoveryTime = new Date().toISOString();
     const rows = this.database.prepare(`
       SELECT id, attempts, max_attempts, cancel_requested FROM batch_jobs
       WHERE status = 'processing' AND lease_expires_at IS NOT NULL AND lease_expires_at <= ?
@@ -402,9 +403,9 @@ export class SqliteBatchJobQueue {
         WHERE id = ? AND status = 'processing'
       `).run(
         cancelRequested ? "cancelled" : retry ? "queued" : "failed",
-        new Date(now).toISOString(),
-        retry ? null : new Date(now).toISOString(),
-        new Date(now).toISOString(),
+        recoveryTime,
+        retry ? null : recoveryTime,
+        recoveryTime,
         id,
       );
       this.addLog(id, "warn", cancelRequested ? "Expired worker lease closed a cancellation request." : retry ? "Expired worker lease recovered; job re-queued." : "Expired worker lease exhausted retries; job failed.");
