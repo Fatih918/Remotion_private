@@ -231,6 +231,16 @@ export class SqliteBatchJobQueue {
     return rows.map(parseJob);
   }
 
+  count(status?: BatchJobStatus): number {
+    if (status && !(BATCH_JOB_STATUSES as readonly string[]).includes(status)) {
+      throw new Error("Invalid batch job status filter.");
+    }
+    const row = status
+      ? this.database.prepare("SELECT COUNT(*) AS count FROM batch_jobs WHERE status = ?").get(status)
+      : this.database.prepare("SELECT COUNT(*) AS count FROM batch_jobs").get();
+    return asNumber(row?.count, "job_count");
+  }
+
   claimNext(workerId: string, leaseMs = DEFAULT_LEASE_MS): BatchJob | null {
     if (!workerId.trim()) throw new Error("Batch job worker ID is required.");
     if (!Number.isSafeInteger(leaseMs) || leaseMs < 1_000) {
