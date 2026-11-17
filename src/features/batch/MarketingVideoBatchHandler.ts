@@ -162,7 +162,7 @@ export function createMarketingVideoBatchHandler(
       voiceover,
       subtitles,
     });
-    await writeFile(propsPath, `${JSON.stringify(compositionProps, null, 2)}\\n`, "utf8");
+    await writeFile(propsPath, `${JSON.stringify(compositionProps, null, 2)}\n`, "utf8");
 
     assertNotAborted(context);
     context.reportProgress(50, "Rendering MarketingVideo composition.");
