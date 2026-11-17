@@ -14,6 +14,7 @@ function createQueue(overrides = {}) {
   const queue = {
     claimNext: () => overrides.noJob ? null : job,
     updateProgress: (...args) => { calls.push(["progress", ...args]); return job; },
+    renewLease: (...args) => { calls.push(["renew", ...args]); return job; },
     complete: (...args) => { calls.push(["complete", ...args]); return job; },
     fail: (...args) => { calls.push(["fail", ...args]); return job; },
     markCancelled: (...args) => { calls.push(["cancelled", ...args]); return job; },
@@ -87,4 +88,20 @@ test("worker marks a job cancelled when cancellation is requested", async () => 
   await worker.runOnce();
   assert.equal(queue.calls.some(([name]) => name === "cancelled"), true);
   assert.equal(queue.calls.some(([name]) => name === "complete"), false);
+});
+ 
+test("worker renews its lease while a handler runs without reporting progress", async () => {
+  const queue = createQueue();
+  const worker = new BatchWorker({
+    queue,
+    workerId: "worker-test",
+    leaseMs: 1_000,
+    handlers: {
+      render: async () => new Promise((resolve) => setTimeout(resolve, 700)),
+    },
+  });
+
+  await worker.runOnce();
+  assert.equal(queue.calls.some(([name]) => name === "renew"), true);
+  assert.equal(queue.calls.some(([name]) => name === "complete"), true);
 });
