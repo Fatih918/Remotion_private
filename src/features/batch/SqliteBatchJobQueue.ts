@@ -293,7 +293,6 @@ export class SqliteBatchJobQueue {
       UPDATE batch_jobs
       SET status = ?, error = ?, next_run_at = ?, completed_at = ?,
           updated_at = ?, worker_id = NULL, lease_expires_at = NULL,
-          cancel_requested = CASE WHEN ? THEN cancel_requested ELSE cancel_requested END
       WHERE id = ? AND status = 'processing' AND worker_id = ?
     `).run(
       current.cancelRequested ? "cancelled" : retry ? "queued" : "failed",
@@ -301,7 +300,6 @@ export class SqliteBatchJobQueue {
       new Date(now.getTime() + retryDelayMs).toISOString(),
       retry && !current.cancelRequested ? null : nowIso,
       nowIso,
-      1,
       id,
       workerId,
     );
