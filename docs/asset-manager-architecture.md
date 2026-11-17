@@ -2,7 +2,7 @@
 
 ## Scope
 
-The Asset Manager is the catalog and lifecycle boundary for local media used by Remotion projects. This foundation defines the asset record contract and runtime validation. It does not yet scan folders, copy files, generate thumbnails, or expose a dashboard.
+The Asset Manager is the catalog and lifecycle boundary for local media used by Remotion projects. It defines validated asset records, local scanning/importing, and a filesystem-backed catalog repository. It does not yet generate thumbnails, extract rich media metadata, or expose a dashboard.
 
 ## Storage model
 
@@ -32,7 +32,7 @@ Every asset record must include source and license metadata.
 ## Planned boundaries
 
 1. **Asset scanner/importer** discovers files, calculates checksums, and extracts metadata.
-2. **Catalog repository** persists validated records and supports search/filter operations.
+2. **Catalog repository** persists validated records as atomic JSON files and supports search/filter operations.
 3. **Asset selector** chooses eligible media for a scene using tags, category, orientation, duration, and license state.
 4. **Remotion adapter** resolves catalog IDs to local public paths at render preparation time.
 5. **Dashboard API/UI** manages imports, metadata, previews, and lifecycle actions.
@@ -41,7 +41,7 @@ The catalog must not make network requests or download arbitrary media during Re
 
 ## Initial constraints
 
-The first implementation targets one local user and one machine. Use a filesystem-backed media root and a lightweight local catalog database in a later implementation step. Do not introduce Redis, cloud object storage, or multi-user authorization until the workload requires them.
+The first implementation targets one local user and one machine. Media files live in a filesystem-backed root; catalog records live as one validated JSON file per asset. This avoids a database service or new native dependency at the current scale. The repository is intended for a single local application process; multi-process write coordination and database-backed indexing are future concerns. Do not introduce Redis, cloud object storage, or multi-user authorization until the workload requires them.
 
 
 ## Local scanning and importing
