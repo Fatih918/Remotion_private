@@ -37,7 +37,7 @@ Every asset record must include source and license metadata.
 4. **Remotion adapter** resolves catalog IDs to local public paths at render preparation time.
 5. **Dashboard API/UI** manages imports, metadata, previews, and lifecycle actions.
 
-The catalog must not make network requests or download arbitrary media during Remotion rendering. Asset resolution happens before rendering so a render consumes stable, validated local inputs.
+The selector defaults to verified-license assets only. Unknown licenses can be included explicitly for draft workflows, but restricted licenses are always excluded. Selection is deterministic: score ties are broken by most recently updated record, then UUID. No match is represented by a null selection rather than silently choosing an unsuitable asset.\n\nThe catalog must not make network requests or download arbitrary media during Remotion rendering. Asset resolution happens before rendering so a render consumes stable, validated local inputs.
 
 ## Initial constraints
 
