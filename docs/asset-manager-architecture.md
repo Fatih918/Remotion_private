@@ -56,3 +56,22 @@ The first importer implementation is deliberately local-only:
 - The importer does not download remote URLs, execute media, overwrite source files, or persist records to a database. Catalog persistence and duplicate detection are later steps.
 
 The default scanner limits are 1 GiB per file and 5,000 supported files per scan. Callers can lower or raise these limits explicitly.
+
+
+## Batch production queue
+
+The local batch queue is a separate SQLite-backed subsystem; the asset catalog remains filesystem-backed JSON. This keeps job state, retries, worker leases, and execution logs transactional without turning asset metadata into a database migration.
+
+- Database file is configured by the application and should live outside source control (for example, under a local `data/` directory).
+- Jobs persist their type, JSON payload, status, progress, attempt count, retry limit, timestamps, worker ownership, and lease expiry.
+- Supported states are `queued`, `processing`, `completed`, `failed`, and `cancelled`.
+- `claimNext` uses an immediate SQLite transaction so concurrent workers cannot claim the same queued job.
+- The queue enforces a configurable global active-job cap (default: 1) in the database transaction. Keep this at 1 on the current 8 GB RAM machine until real render profiling justifies increasing it.
+- Workers must renew their lease through `updateProgress`. On application startup, call `recoverExpiredJobs` before starting workers; expired jobs are re-queued while attempts remain, otherwise marked failed.
+- Failed jobs retry up to their configured attempt limit. Retry delay is supplied by the caller so a future scheduler can implement backoff.
+- Queued jobs can be cancelled immediately. Processing jobs use cooperative cancellation: the worker must periodically call `isCancellationRequested` and stop its work, then call `markCancelled`. A worker that finishes after a cancellation request is marked cancelled by `complete`.
+- Logs are persisted separately and cascade-delete with their parent job.
+
+### Runtime requirement
+
+The first implementation uses Node's built-in `node:sqlite` API to avoid a native npm dependency and a separate SQLite installation. It requires Node.js 22.13.1 or newer in the supported 22.x line, or Node.js 24+. Node 22 exposes this API as experimental, so keep the queue behind this feature boundary and validate behavior on the actual Windows runtime before relying on it for unattended production runs. The database uses WAL mode, foreign keys, and a 5-second busy timeout.
