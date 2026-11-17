@@ -1,0 +1,127 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs/promises");
+const os = require("node:os");
+const path = require("node:path");
+const { SqliteBatchJobQueue } = require("../.test-build/features/batch/SqliteBatchJobQueue.js");
+
+async function withQueue(callback) {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), "remotion-batch-"));
+  const databasePath = path.join(directory, "data", "jobs.sqlite");
+  let queue;
+  try {
+    queue = new SqliteBatchJobQueue(databasePath);
+    await callback(queue, databasePath);
+  } finally {
+    queue?.close();
+    await fs.rm(directory, { recursive: true, force: true });
+  }
+}
+
+test("persists queued jobs and logs after the database is reopened", async () => {
+  await withQueue(async (queue, databasePath) => {
+    const job = queue.enqueue({ type: "render-video", payload: { briefId: "brief-1" } });
+    queue.addLog(job.id, "debug", "Test log entry.");
+    queue.close();
+
+    const reopened = new SqliteBatchJobQueue(databasePath);
+    try {
+      const restored = reopened.getById(job.id);
+      assert.equal(restored.status, "queued");
+      assert.deepEqual(restored.payload, { briefId: "brief-1" });
+      assert.equal(reopened.getLogs(job.id).length, 2);
+    } finally {
+      reopened.close();
+    }
+  });
+});
+
+test("claims the next due job, tracks progress, and completes it", async () => {
+  await withQueue(async (queue) => {
+    const job = queue.enqueue({ type: "render", payload: { output: "a.mp4" } });
+    const claimed = queue.claimNext("worker-1");
+    assert.equal(claimed.id, job.id);
+    assert.equal(claimed.status, "processing");
+    assert.equal(claimed.attempts, 1);
+    assert.equal(queue.claimNext("worker-2"), null);
+
+    const progressed = queue.updateProgress(job.id, "worker-1", 45);
+    assert.equal(progressed.progress, 45);
+    assert.throws(() => queue.updateProgress(job.id, "worker-2", 50), /not owned/);
+
+    const completed = queue.complete(job.id, "worker-1");
+    assert.equal(completed.status, "completed");
+    assert.equal(completed.progress, 100);
+    assert.equal(completed.completedAt !== null, true);
+  });
+});
+
+test("retries failed jobs until maxAttempts is reached", async () => {
+  await withQueue(async (queue) => {
+    const job = queue.enqueue({ type: "transcode", payload: {}, maxAttempts: 2 });
+    const firstClaim = queue.claimNext("worker-1");
+    const retry = queue.fail(job.id, "worker-1", new Error("temporary failure"));
+    assert.equal(retry.status, "queued");
+    assert.equal(retry.attempts, 1);
+    assert.match(retry.error, /temporary failure/);
+
+    const secondClaim = queue.claimNext("worker-2");
+    assert.equal(secondClaim.attempts, 2);
+    const failed = queue.fail(job.id, "worker-2", "permanent failure");
+    assert.equal(failed.status, "failed");
+    assert.equal(failed.completedAt !== null, true);
+    assert.ok(queue.getLogs(job.id).some((entry) => entry.level === "error"));
+    assert.equal(firstClaim.id, job.id);
+  });
+});
+
+test("cancels queued jobs and supports cooperative cancellation of processing jobs", async () => {
+  await withQueue(async (queue) => {
+    const queued = queue.enqueue({ type: "script", payload: {} });
+    assert.equal(queue.cancel(queued.id), "cancelled");
+    assert.equal(queue.getById(queued.id).status, "cancelled");
+
+    const running = queue.enqueue({ type: "render", payload: {} });
+    queue.claimNext("worker-1");
+    assert.equal(queue.cancel(running.id), "requested");
+    assert.equal(queue.isCancellationRequested(running.id, "worker-1"), true);
+    const cancelled = queue.markCancelled(running.id, "worker-1");
+    assert.equal(cancelled.status, "cancelled");
+  });
+});
+
+test("completion honors a cancellation request made while the worker is running", async () => {
+  await withQueue(async (queue) => {
+    const job = queue.enqueue({ type: "render", payload: {} });
+    queue.claimNext("worker-1");
+    assert.equal(queue.cancel(job.id), "requested");
+    assert.equal(queue.complete(job.id, "worker-1").status, "cancelled");
+  });
+});
+
+test("recovers expired worker leases and fails jobs after retry exhaustion", async () => {
+  await withQueue(async (queue) => {
+    const retryable = queue.enqueue({ type: "render", payload: {}, maxAttempts: 2 });
+    const exhausted = queue.enqueue({ type: "render", payload: {}, maxAttempts: 1 });
+    queue.claimNext("worker-1");
+    queue.claimNext("worker-1");
+
+    const expiredAt = new Date(Date.now() + 2_000).toISOString();
+    assert.equal(queue.recoverExpiredJobs(expiredAt), 2);
+    assert.equal(queue.getById(retryable.id).status, "queued");
+    assert.equal(queue.getById(exhausted.id).status, "failed");
+    assert.equal(queue.claimNext("worker-2"), null);
+  });
+});
+
+test("validates job input, progress, pagination, and lease values", async () => {
+  await withQueue(async (queue) => {
+    assert.throws(() => queue.enqueue({ type: " ", payload: {} }), /type is required/);
+    assert.throws(() => queue.enqueue({ type: "render", payload: {}, maxAttempts: 0 }), /maxAttempts/);
+    const job = queue.enqueue({ type: "render", payload: {} });
+    assert.throws(() => queue.claimNext("worker", 10), /lease/);
+    queue.claimNext("worker");
+    assert.throws(() => queue.updateProgress(job.id, "worker", 101), /progress/);
+    assert.throws(() => queue.list({ limit: 0 }), /limit/);
+  });
+});
