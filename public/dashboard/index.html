@@ -13,6 +13,7 @@
         <div class="brand"><span class="brand-mark">R</span><div><strong>REMOTION</strong><small>PRODUCTION</small></div></div>
         <nav aria-label="Main navigation">
           <a class="nav-link active" href="#overview">Overview</a>
+          <a class="nav-link" href="#create-job">Create batch</a>
           <a class="nav-link" href="#jobs">Job queue</a>
           <a class="nav-link" href="#assets">Asset library</a>
         </nav>
@@ -31,7 +32,25 @@
             <article class="stat-card"><span>Completed</span><strong id="count-completed">—</strong><small>Finished successfully</small></article>
             <article class="stat-card"><span>Failed</span><strong id="count-failed">—</strong><small>Needs review or retry</small></article>
           </div>
-          <div class="notice"><strong>Worker status:</strong> This dashboard monitors and manages queue records. Job execution is not connected yet; queued jobs will remain queued until a production worker is added.</div>
+          <div class="notice"><strong>Execution:</strong> Jobs are processed only while the local batch worker is running (<code>npm run worker</code>).</div>
+        </section>
+        <section id="create-job" class="section">
+          <div class="section-heading"><div><p class="eyebrow">NEW PRODUCTION TASK</p><h2>Create marketing video</h2></div><span class="muted">One job per submission</span></div>
+          <form id="create-job-form" class="job-form">
+            <div class="form-grid">
+              <label>Brand name<input name="brandName" maxlength="60" required placeholder="Example brand" /></label>
+              <label>Product name<input name="productName" maxlength="100" required placeholder="Product name" /></label>
+              <label class="wide">Product description<textarea name="productDescription" maxlength="500" required rows="3" placeholder="Describe what the product does"></textarea></label>
+              <label class="wide">Target audience<input name="targetAudience" maxlength="240" required placeholder="Who is this video for?" /></label>
+              <label class="wide">Key features <small>Separate each feature with a comma (1–5)</small><input name="keyFeatures" required placeholder="Feature one, Feature two" /></label>
+              <label>Tone<select name="tone"><option value="professional">Professional</option><option value="friendly">Friendly</option><option value="bold">Bold</option><option value="educational">Educational</option><option value="minimal">Minimal</option></select></label>
+              <label>Objective<select name="objective"><option value="awareness">Awareness</option><option value="consideration">Consideration</option><option value="conversion">Conversion</option></select></label>
+              <label>Language<input name="language" value="Indonesian" maxlength="40" required /></label>
+              <label>Call to action <small>Optional</small><input name="callToAction" maxlength="120" placeholder="Learn more today" /></label>
+              <label class="wide">Template preset<select id="job-preset" name="presetId" required><option value="">Loading compatible presets…</option></select></label>
+            </div>
+            <div class="form-actions"><p id="create-job-message" class="muted" role="status">The worker must be running to process this job.</p><button id="create-job-submit" class="button primary" type="submit">Queue video job</button></div>
+          </form>
         </section>
         <section id="jobs" class="section">
           <div class="section-heading"><div><p class="eyebrow">BATCH ENGINE</p><h2>Job queue</h2></div>

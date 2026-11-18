@@ -1,0 +1,22 @@
+{
+  "id": "marketing-vertical",
+  "name": "Marketing Vertical",
+  "description": "Vertical 720x1280 marketing video preset.",
+  "compositionId": "MarketingVideo",
+  "format": {
+    "width": 720,
+    "height": 1280,
+    "fps": 30
+  },
+  "render": {
+    "codec": "h264",
+    "concurrency": 1
+  },
+  "style": {
+    "accentColor": "#F97316",
+    "backgroundColor": "#111827",
+    "textColor": "#FFFFFF"
+  },
+  "createdAt": "2026-11-18T00:00:00.000Z",
+  "updatedAt": "2026-11-18T00:00:00.000Z"
+}
