@@ -1,4 +1,5 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import { createReadStream } from "node:fs";
 import { lstat, mkdir, readFile, realpath } from "node:fs/promises";
 import path from "node:path";
 import { join, resolve } from "node:path";
@@ -10,6 +11,7 @@ import { processAndUpdateAsset } from "../assets/processAssetRecord";
 import { assetRecordSchema } from "../../schemas/asset";
 import { BATCH_JOB_STATUSES } from "../batch/SqliteBatchJobQueue";
 import type { FileTemplatePresetRepository } from "../templates/FileTemplatePresetRepository";
+import type { ProductionOutputManager } from "../outputs/ProductionOutputManager";
 import { marketingBriefSchema } from "../../schemas/marketing-brief";
 import { z } from "zod";
 
@@ -17,6 +19,7 @@ export type ProductionDashboardOptions = {
   queue: SqliteBatchJobQueue;
   assets: FileAssetCatalogRepository;
   presets: FileTemplatePresetRepository;
+  outputs: ProductionOutputManager;
   assetInboxDirectory?: string;
   assetRoot?: string;
   thumbnailRoot?: string;
@@ -159,7 +162,7 @@ async function serveStatic(pathname: string, response: ServerResponse): Promise<
 }
 
 export function createProductionDashboardServer(options: ProductionDashboardOptions): Server {
-  const { queue, assets, presets } = options;
+  const { queue, assets, presets, outputs } = options;
   const assetInboxDirectory = path.resolve(options.assetInboxDirectory ?? "data/assets/inbox");
   const assetRoot = path.resolve(options.assetRoot ?? "data/assets/library");
   const thumbnailRoot = path.resolve(options.thumbnailRoot ?? "public/asset-thumbnails");
@@ -253,6 +256,73 @@ export function createProductionDashboardServer(options: ProductionDashboardOpti
           return;
         }
         sendJson(response, 200, { result, job: queue.getById(cancelMatch[1]) });
+        return;
+      }
+
+      if (request.method === "GET" && pathname === "/api/outputs") {
+        const limit = readQueryInteger(url.searchParams.get("limit"), 30, 100);
+        const rawOffset = url.searchParams.get("offset") ?? "0";
+        const offset = Number(rawOffset);
+        if (!Number.isSafeInteger(offset) || offset < 0) {
+          sendError(response, 400, "Output offset must be a non-negative integer.");
+          return;
+        }
+        const items = await outputs.list({ limit: Math.min(limit + 1, 500), offset });
+        sendJson(response, 200, {
+          items: items.slice(0, limit),
+          hasMore: items.length > limit,
+        });
+        return;
+      }
+
+      const outputVerifyMatch = pathname.match(/^\\/api\\/outputs\\/([0-9a-f-]{36})\\/verify$/i);
+      if (request.method === "POST" && outputVerifyMatch) {
+        const result = await outputs.verify(outputVerifyMatch[1]);
+        sendJson(response, 200, result);
+        return;
+      }
+
+      const outputFileMatch = pathname.match(/^\\/api\\/outputs\\/([0-9a-f-]{36})\\/file$/i);
+      if (request.method === "GET" && outputFileMatch) {
+        const { record, filePath } = await outputs.getFile(outputFileMatch[1]);
+        const fileStat = await lstat(filePath);
+        const rangeHeader = request.headers.range;
+        let start = 0;
+        let end = fileStat.size - 1;
+        let status = 200;
+        if (rangeHeader) {
+          const match = /^bytes=(\\d*)-(\\d*)$/.exec(rangeHeader);
+          if (!match || (!match[1] && !match[2])) {
+            response.writeHead(416, { "content-range": `bytes */${fileStat.size}` });
+            response.end();
+            return;
+          }
+          if (match[1]) {
+            start = Number(match[1]);
+            end = match[2] ? Number(match[2]) : end;
+          } else {
+            const suffixLength = Number(match[2]);
+            start = Math.max(0, fileStat.size - suffixLength);
+          }
+          if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || end < start || start >= fileStat.size) {
+            response.writeHead(416, { "content-range": `bytes */${fileStat.size}` });
+            response.end();
+            return;
+          }
+          end = Math.min(end, fileStat.size - 1);
+          status = 206;
+        }
+        const headers: Record<string, string | number> = {
+          "content-type": record.mimeType,
+          "content-length": end - start + 1,
+          "accept-ranges": "bytes",
+          "content-disposition": `inline; filename="${record.fileName}"`,
+          "cache-control": "private, no-store",
+          "x-content-type-options": "nosniff",
+        };
+        if (status === 206) headers["content-range"] = `bytes ${start}-${end}/${fileStat.size}`;
+        response.writeHead(status, headers);
+        createReadStream(filePath, { start, end }).pipe(response);
         return;
       }
 
