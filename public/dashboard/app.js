@@ -219,8 +219,66 @@ async function loadAssets() {
     button.addEventListener("click", () => processAssetMetadata(button.dataset.processAsset, button));
   });
 }
+let outputOffset = 0;
+const OUTPUT_PAGE_SIZE = 30;
+async function verifyOutput(id, button) {
+  button.disabled = true;
+  button.textContent = "Verifying…";
+  try {
+    const result = await api(`/api/outputs/${encodeURIComponent(id)}/verify`, { method: "POST" });
+    $( "outputs-message" ).textContent = result.valid
+      ? `Integrity verified for output ${id.slice(0, 8)}.`
+      : `Integrity check failed for output ${id.slice(0, 8)}. Do not distribute this file.`;
+    button.textContent = result.valid ? "Verified" : "Integrity failed";
+  } catch (error) {
+    $( "outputs-message" ).textContent = error.message;
+    button.disabled = false;
+    button.textContent = "Verify integrity";
+  }
+}
+async function loadOutputs(reset = true) {
+  if (reset) outputOffset = 0;
+  const button = $("outputs-refresh");
+  button.disabled = true;
+  try {
+    const data = await api(`/api/outputs?limit=${OUTPUT_PAGE_SIZE}&offset=${outputOffset}`);
+    const grid = $("outputs-grid");
+    const cards = data.items.map((output) => {
+      const previewable = ["video/mp4", "video/webm"].includes(output.mimeType);
+      const preview = previewable
+        ? `<video class="output-preview" controls preload="metadata" src="/api/outputs/${encodeURIComponent(output.id)}/file"></video>`
+        : `<div class="output-preview-placeholder">Preview unavailable for ${esc(output.mimeType)}</div>`;
+      return `<article class="output-card">
+        ${preview}
+        <div class="output-card-body">
+          <strong>${esc(output.fileName)}</strong>
+          <p>${esc(output.presetId)} · ${(output.fileSizeBytes / 1048576).toFixed(1)} MB</p>
+          <div class="license">QC: ${esc(output.qcStatus)} · Created: ${esc(formatDate(output.createdAt))}</div>
+          <div class="output-id">Job: ${esc(output.jobId)}</div>
+          <div class="output-actions">
+            <a class="button secondary" href="/api/outputs/${encodeURIComponent(output.id)}/file" download="${esc(output.fileName)}">Download</a>
+            <button class="button secondary" type="button" data-verify-output="${esc(output.id)}">Verify integrity</button>
+          </div>
+        </div>
+      </article>`;
+    });
+    if (reset) grid.innerHTML = cards.length ? cards.join("") : '<div class="empty">No production outputs yet. Completed jobs will appear here.</div>';
+    else if (cards.length) grid.insertAdjacentHTML("beforeend", cards.join(""));
+    $("output-total").textContent = `${outputOffset + data.items.length}${data.hasMore ? "+" : ""} outputs loaded`;
+    $("outputs-more").classList.toggle("hidden", !data.hasMore);
+    $("outputs-more").disabled = false;
+    grid.querySelectorAll("[data-verify-output]").forEach((verifyButton) => {
+      verifyButton.addEventListener("click", () => verifyOutput(verifyButton.dataset.verifyOutput, verifyButton));
+    });
+    if (!reset) $("outputs-message").textContent = "Additional outputs loaded.";
+  } catch (error) {
+    $("outputs-message").textContent = error.message;
+  } finally {
+    button.disabled = false;
+  }
+}
 async function refreshAll() {
-  try { await Promise.all([loadOverview(),loadJobs(),loadAssets()]); }
+  try { await Promise.all([loadOverview(),loadJobs(),loadAssets(),loadOutputs()]); }
   catch (error) { showError(error); }
 }
 $("create-job-form").addEventListener("submit",createMarketingJob);
@@ -232,6 +290,8 @@ $("scan-assets-button").addEventListener("click",loadAssetInbox);
 $("asset-kind").addEventListener("change",loadAssets);
 $("asset-query").addEventListener("keydown",(event) => { if(event.key==="Enter") loadAssets(); });
 $("close-detail").addEventListener("click",() => $("job-detail").classList.add("hidden"));
+$("outputs-refresh").addEventListener("click",() => loadOutputs());
+$("outputs-more").addEventListener("click",() => { outputOffset += OUTPUT_PAGE_SIZE; loadOutputs(false); });
 refreshAll();
 loadAssetInbox();
 loadPresets().catch(showError);

@@ -193,6 +193,18 @@ export class ProductionOutputManager {
       .slice(offset, offset + limit);
   }
 
+  async getFile(id: string): Promise<{ record: ProductionOutput; filePath: string }> {
+    const record = await this.getById(id);
+    if (!record) throw new Error(`Production output "${id}" does not exist.`);
+    const filePath = path.resolve(this.root, ...record.relativePath.split("/"));
+    if (!filePath.startsWith(this.root + path.sep)) throw new Error("Output path escapes the managed root.");
+    const info = await lstat(filePath);
+    if (!info.isFile() || info.isSymbolicLink() || info.size !== record.fileSizeBytes) {
+      throw new Error("Production output file is missing, unsafe, or has an unexpected size.");
+    }
+    return { record, filePath };
+  }
+
   async verify(id: string): Promise<{ valid: boolean; actualChecksum?: string }> {
     const record = await this.getById(id);
     if (!record) throw new Error(`Production output "${id}" does not exist.`);
