@@ -1,5 +1,6 @@
 import { SqliteBatchJobQueue } from "../batch/SqliteBatchJobQueue";
 import { FileAssetCatalogRepository } from "../assets/FileAssetCatalogRepository";
+import { FileTemplatePresetRepository } from "../templates/FileTemplatePresetRepository";
 import { createProductionDashboardServer } from "./server";
 
 const port = Number(process.env.DASHBOARD_PORT ?? 4173);
@@ -9,15 +10,18 @@ if (!Number.isSafeInteger(port) || port < 1 || port > 65_535) {
 
 const queuePath = process.env.BATCH_QUEUE_DB ?? "data/batch-jobs.sqlite";
 const catalogPath = process.env.ASSET_CATALOG_DIR ?? "data/assets/catalog";
+const presetPath = process.env.TEMPLATE_PRESET_DIR ?? "data/templates";
 const queue = new SqliteBatchJobQueue(queuePath, { maxConcurrent: 1 });
 const assets = new FileAssetCatalogRepository(catalogPath);
-const server = createProductionDashboardServer({ queue, assets });
+const presets = new FileTemplatePresetRepository(presetPath);
+const server = createProductionDashboardServer({ queue, assets, presets });
 
 server.listen(port, "127.0.0.1", () => {
   console.log("Remotion Production Dashboard is running.");
   console.log(`URL: http://127.0.0.1:${port}`);
   console.log(`Batch queue: ${queuePath}`);
   console.log(`Asset catalog: ${catalogPath}`);
+  console.log(`Template presets: ${presetPath}`);
   console.log("Dashboard is bound to localhost; it is not exposed to the network.");
 });
 
