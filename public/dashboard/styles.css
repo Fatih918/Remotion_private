@@ -11,3 +11,11 @@
 .button.primary{background:#c4f06a;color:#18210d}
 .button:disabled{opacity:.45;cursor:not-allowed}
 @media(max-width:700px){.form-grid{grid-template-columns:1fr}.form-grid .wide{grid-column:auto}.form-actions{align-items:flex-start;flex-direction:column}}
+
+.asset-import-form{margin:16px 0 22px;padding:18px;background:#141a24;border:1px solid #252d3b;border-radius:12px}
+.asset-inbox-list{display:grid;gap:8px;margin-top:14px}
+.inbox-row{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:12px 14px;background:#0d131d;border:1px solid #30394a;border-radius:8px}
+.inbox-row strong{font-size:12px}.inbox-row p{margin:5px 0 0;color:#8590a2;font-size:11px;overflow-wrap:anywhere}
+.asset-import-notice{margin-bottom:12px}
+.asset-card .row-action{margin-top:12px}
+@media(max-width:700px){.inbox-row{align-items:flex-start;flex-direction:column}.asset-import-form{padding:13px}}
