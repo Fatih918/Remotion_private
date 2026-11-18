@@ -118,6 +118,32 @@ test("exposes job overview, job logs, and cooperative cancellation", async () =>
   });
 });
 
+test("defers Coqui from dashboard submissions until its Indonesian setup is validated", async () => {
+  await withDashboard(async ({ baseUrl }) => {
+    const response = await fetch(`${baseUrl}/api/jobs`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        type: "marketing-video",
+        payload: {
+          presetId: "marketing-vertical",
+          ttsProvider: "coqui",
+          brief: {
+            brandName: "Example",
+            productName: "Product",
+            productDescription: "Description",
+            targetAudience: "Audience",
+            keyFeatures: ["Feature"],
+            tone: "professional",
+            objective: "awareness",
+          },
+        },
+      }),
+    });
+    assert.equal(response.status, 400);
+  });
+});
+
 test("validates queue and asset query filters", async () => {
   await withDashboard(async ({ baseUrl }) => {
     const badStatus = await fetch(`${baseUrl}/api/jobs?status=unknown`);
