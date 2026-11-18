@@ -23,6 +23,7 @@ export type VideoQualityOptions = {
   expectedWidth?: number;
   expectedHeight?: number;
   expectedFps?: number;
+  expectedVideoCodec?: "h264" | "hevc";
   durationToleranceSeconds?: number;
   runCommand?: (command: string, args: string[]) => Promise<string>;
 };

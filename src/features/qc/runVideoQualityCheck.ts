@@ -10,6 +10,7 @@ const FPS_TOLERANCE = 0.01;
 
 type ProbeStream = {
   codec_type?: string;
+  codec_name?: string;
   width?: number;
   height?: number;
   r_frame_rate?: string;
@@ -154,6 +155,11 @@ export async function runVideoQualityCheck(options: VideoQualityOptions): Promis
     if (!video) {
       addCheck(checks, { id: "video-stream", status: "failed", message: "No video stream was found." });
     } else {
+      if (options.expectedVideoCodec) {
+        addCheck(checks, video.codec_name === options.expectedVideoCodec
+          ? { id: "video-codec", status: "passed", message: "Video codec matches the selected preset.", actual: video.codec_name, expected: options.expectedVideoCodec }
+          : { id: "video-codec", status: "failed", message: "Video codec does not match the selected preset.", actual: video.codec_name ?? "unknown", expected: options.expectedVideoCodec });
+      }
       addCheck(checks, video.width === expectedWidth && video.height === expectedHeight
         ? { id: "resolution", status: "passed", message: "Video resolution matches the target.", actual: `${video.width}x${video.height}` }
         : { id: "resolution", status: "failed", message: "Video resolution does not match the target.", actual: `${video.width ?? "?"}x${video.height ?? "?"}`, expected: `${expectedWidth}x${expectedHeight}` });
@@ -188,9 +194,9 @@ export async function runVideoQualityCheck(options: VideoQualityOptions): Promis
     const missingExecutable = error instanceof Error && "code" in error && error.code === "ENOENT";
     addCheck(checks, {
       id: "ffprobe",
-      status: "warning",
+      status: "failed",
       message: missingExecutable
-        ? "ffprobe is not installed or not on PATH; deep media checks were skipped."
+        ? "ffprobe is required for production QC but is not installed or not on PATH."
         : `ffprobe could not inspect the video: ${message}`,
     });
   }

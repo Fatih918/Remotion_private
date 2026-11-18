@@ -34,7 +34,7 @@ const props = {
 
 const validProbe = JSON.stringify({
   streams: [
-    { codec_type: "video", width: 720, height: 1280, r_frame_rate: "30/1", duration: "5.0" },
+    { codec_type: "video", codec_name: "h264", width: 720, height: 1280, r_frame_rate: "30/1", duration: "5.0" },
     { codec_type: "audio", duration: "5.0" },
   ],
   format: { duration: "5.0", size: "120000" },
@@ -74,7 +74,7 @@ test("fails when video resolution does not match the target", async () => {
   });
 });
 
-test("reports a warning when ffprobe is unavailable instead of claiming deep validation", async () => {
+test("fails QC when ffprobe is unavailable because deep validation is mandatory", async () => {
   await withFiles(async ({ videoPath, propsPath }) => {
     const error = new Error("not found");
     error.code = "ENOENT";
@@ -82,8 +82,28 @@ test("reports a warning when ffprobe is unavailable instead of claiming deep val
       videoPath, propsPath,
       runCommand: async () => { throw error; },
     });
-    assert.equal(report.status, "warning");
-    assert.match(report.checks.find((check) => check.id === "ffprobe").message, /not installed/);
+    assert.equal(report.status, "failed");
+    assert.equal(report.checks.find((check) => check.id === "ffprobe").status, "failed");
+    assert.match(report.checks.find((check) => check.id === "ffprobe").message, /required for production QC/);
+  });
+});
+
+
+test("fails when the rendered video codec does not match the selected preset", async () => {
+  await withFiles(async ({ videoPath, propsPath }) => {
+    const probe = JSON.stringify({
+      streams: [
+        { codec_type: "video", codec_name: "hevc", width: 720, height: 1280, r_frame_rate: "30/1" },
+        { codec_type: "audio" },
+      ],
+      format: { duration: "5.0" },
+    });
+    const report = await runVideoQualityCheck({
+      videoPath, propsPath, expectedVideoCodec: "h264",
+      runCommand: async () => probe,
+    });
+    assert.equal(report.status, "failed");
+    assert.equal(report.checks.find((check) => check.id === "video-codec").status, "failed");
   });
 });
 
