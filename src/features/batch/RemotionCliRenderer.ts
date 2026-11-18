@@ -55,8 +55,13 @@ async function terminateProcessTree(child: ChildProcess): Promise<void> {
   }
   try {
     process.kill(-child.pid, "SIGTERM");
+    const forceTimer = setTimeout(() => {
+      try { process.kill(-child.pid!, "SIGKILL"); } catch { child.kill("SIGKILL"); }
+    }, 3_000);
+    forceTimer.unref();
+    child.once("exit", () => clearTimeout(forceTimer));
   } catch {
-    child.kill("SIGTERM");
+    child.kill("SIGKILL");
   }
 }
 
@@ -120,9 +125,8 @@ export class RemotionCliRenderer {
         else resolve();
       };
       const onAbort = () => {
-        void terminateProcessTree(child).finally(() => {
-          finish(new Error("Remotion render was cancelled."));
-        });
+        if (settled) return;
+        void terminateProcessTree(child).catch(() => child.kill("SIGKILL"));
       };
       child.stdout?.on("data", (chunk: Buffer) => { stdout = tail(stdout + chunk.toString()); });
       child.stderr?.on("data", (chunk: Buffer) => { stderr = tail(stderr + chunk.toString()); });
