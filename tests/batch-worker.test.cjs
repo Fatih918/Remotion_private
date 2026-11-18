@@ -105,3 +105,47 @@ test("worker renews its lease while a handler runs without reporting progress", 
   assert.equal(queue.calls.some(([name]) => name === "renew"), true);
   assert.equal(queue.calls.some(([name]) => name === "complete"), true);
 });
+
+test("worker does not claim jobs when available memory is below the configured threshold", async () => {
+  const queue = createQueue();
+  let handlerCalled = false;
+  const waits = [];
+  const worker = new BatchWorker({
+    queue,
+    workerId: "worker-test",
+    minAvailableMemoryMb: 1024,
+    getAvailableMemoryBytes: () => 512 * 1024 * 1024,
+    onResourceWait: (available, required) => waits.push([available, required]),
+    handlers: { render: async () => { handlerCalled = true; } },
+  });
+  assert.equal(await worker.runOnce(), false);
+  assert.equal(queue.calls.some(([name]) => name === "complete" || name === "fail"), false);
+  assert.equal(handlerCalled, false);
+  assert.deepEqual(waits, [[512, 1024]]);
+});
+
+test("worker resumes claiming jobs when available memory recovers", async () => {
+  const queue = createQueue();
+  let availableMemory = 512 * 1024 * 1024;
+  let waitCount = 0;
+  const worker = new BatchWorker({
+    queue,
+    workerId: "worker-test",
+    minAvailableMemoryMb: 1024,
+    getAvailableMemoryBytes: () => availableMemory,
+    onResourceWait: () => { waitCount += 1; },
+    handlers: { render: async () => undefined },
+  });
+  assert.equal(await worker.runOnce(), false);
+  availableMemory = 2 * 1024 * 1024 * 1024;
+  assert.equal(await worker.runOnce(), true);
+  assert.equal(waitCount, 1);
+  assert.equal(queue.calls.some(([name]) => name === "complete"), true);
+});
+
+test("worker validates memory threshold configuration", () => {
+  const queue = createQueue();
+  assert.throws(() => new BatchWorker({
+    queue, handlers: {}, minAvailableMemoryMb: -1,
+  }), /minimum available memory/);
+});
