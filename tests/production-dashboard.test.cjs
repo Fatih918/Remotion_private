@@ -13,6 +13,10 @@ async function withDashboard(callback) {
   const queue = new SqliteBatchJobQueue(path.join(directory, "jobs.sqlite"));
   const assets = new FileAssetCatalogRepository(path.join(directory, "catalog"));
   const presets = new FileTemplatePresetRepository(path.join(directory, "templates"));
+  const assetInboxDirectory = path.join(directory, "inbox");
+  const assetRoot = path.join(directory, "library");
+  const thumbnailRoot = path.join(directory, "thumbnails");
+  await fs.mkdir(assetInboxDirectory, { recursive: true });
   await presets.create({
     id: "marketing-vertical",
     name: "Marketing Vertical",
@@ -23,7 +27,7 @@ async function withDashboard(callback) {
     createdAt: "2026-11-18T00:00:00.000Z",
     updatedAt: "2026-11-18T00:00:00.000Z",
   });
-  const server = createProductionDashboardServer({ queue, assets, presets });
+  const server = createProductionDashboardServer({ queue, assets, presets, assetInboxDirectory, assetRoot, thumbnailRoot });
   await new Promise((resolve, reject) => {
     server.once("error", reject);
     server.listen(0, "127.0.0.1", resolve);
@@ -31,7 +35,7 @@ async function withDashboard(callback) {
   const address = server.address();
   const baseUrl = `http://127.0.0.1:${address.port}`;
   try {
-    await callback({ queue, assets, presets, baseUrl });
+    await callback({ queue, assets, presets, baseUrl, assetInboxDirectory, assetRoot, thumbnailRoot });
   } finally {
     await new Promise((resolve) => server.close(resolve));
     queue.close();
@@ -163,5 +167,110 @@ test("rejects invalid job payloads, incompatible presets, and cross-origin submi
       body: JSON.stringify({}),
     });
     assert.equal(crossOrigin.status, 400);
+  });
+});
+
+
+test("scans and imports supported media from the configured inbox without moving the source", async () => {
+  await withDashboard(async ({ assets, baseUrl, assetInboxDirectory, assetRoot }) => {
+    const sourcePath = path.join(assetInboxDirectory, "sample-image.png");
+    await fs.writeFile(sourcePath, Buffer.from("test-image-binary"));
+    const scan = await fetch(`${baseUrl}/api/assets/inbox`);
+    assert.equal(scan.status, 200);
+    const scanData = await scan.json();
+    assert.equal(scanData.items.length, 1);
+    assert.equal(scanData.items[0].relativeSourcePath, "sample-image.png");
+
+    const imported = await fetch(`${baseUrl}/api/assets/import`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        relativeSourcePath: "sample-image.png",
+        category: "product-demo",
+        tags: ["hero", "product-shot"],
+        licenseStatus: "verified",
+        licenseName: "Owned media",
+      }),
+    });
+    assert.equal(imported.status, 201);
+    const result = await imported.json();
+    assert.equal(result.asset.category, "product-demo");
+    assert.equal(result.asset.license.status, "verified");
+    assert.equal(result.asset.license.name, "Owned media");
+    assert.equal((await fs.stat(sourcePath)).isFile(), true);
+    assert.equal((await fs.stat(path.join(assetRoot, result.asset.storagePath))).isFile(), true);
+    assert.equal((await assets.getById(result.asset.id)).id, result.asset.id);
+
+    const duplicate = await fetch(`${baseUrl}/api/assets/import`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        relativeSourcePath: "sample-image.png",
+        category: "product-demo",
+        tags: [],
+        licenseStatus: "unknown",
+      }),
+    });
+    assert.equal(duplicate.status, 409);
+  });
+});
+
+test("asset import requires license evidence for verified records and rejects cross-origin requests", async () => {
+  await withDashboard(async ({ baseUrl, assetInboxDirectory }) => {
+    await fs.writeFile(path.join(assetInboxDirectory, "license-check.jpg"), Buffer.from("image"));
+    const invalidLicense = await fetch(`${baseUrl}/api/assets/import`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        relativeSourcePath: "license-check.jpg",
+        category: "test",
+        tags: [],
+        licenseStatus: "verified",
+      }),
+    });
+    assert.equal(invalidLicense.status, 400);
+
+    const crossOrigin = await fetch(`${baseUrl}/api/assets/import`, {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: "https://attacker.example" },
+      body: JSON.stringify({
+        relativeSourcePath: "license-check.jpg",
+        category: "test",
+        tags: [],
+        licenseStatus: "unknown",
+      }),
+    });
+    assert.equal(crossOrigin.status, 400);
+  });
+});
+
+
+test("serves only catalog-linked asset thumbnails", async () => {
+  await withDashboard(async ({ assets, baseUrl, thumbnailRoot }) => {
+    const id = "e81b9b50-9f5a-4f22-a7d3-7b0a9f81d5e0";
+    await fs.mkdir(thumbnailRoot, { recursive: true });
+    await fs.writeFile(path.join(thumbnailRoot, `${id}.jpg`), Buffer.from("thumbnail"));
+    await assets.create({
+      id,
+      kind: "image",
+      fileName: "source.png",
+      storagePath: `image/${id}.png`,
+      thumbnailPath: `${id}.jpg`,
+      mimeType: "image/png",
+      fileSizeBytes: 12,
+      checksumSha256: "a".repeat(64),
+      category: "test",
+      tags: [],
+      state: "available",
+      source: { type: "uploaded" },
+      license: { status: "unknown" },
+      media: { width: 640, height: 480 },
+      createdAt: "2026-11-18T00:00:00.000Z",
+      updatedAt: "2026-11-18T00:00:00.000Z",
+    });
+    const response = await fetch(`${baseUrl}/api/assets/${id}/thumbnail`);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("content-type"), "image/jpeg");
+    assert.equal(await response.text(), "thumbnail");
   });
 });

@@ -80,6 +80,21 @@
         </section>
         <section id="assets" class="section">
           <div class="section-heading"><div><p class="eyebrow">MEDIA MANAGEMENT</p><h2>Asset library</h2></div><span id="asset-total" class="muted">0 assets</span></div>
+          <div class="notice asset-import-notice">
+            <strong>Import workflow:</strong> Copy media files into <code>data/assets/inbox</code>, then scan them here. Imports are copied into the managed library; source files are not moved or deleted.
+          </div>
+          <div class="job-form asset-import-form">
+            <div class="form-grid">
+              <label>Category<input id="asset-import-category" value="uncategorized" maxlength="64" placeholder="product, lifestyle, demo" /></label>
+              <label>Tags <small>Comma-separated, lowercase kebab-case</small><input id="asset-import-tags" placeholder="hero, product-shot" /></label>
+              <label>License status<select id="asset-import-license"><option value="unknown">Unknown (safe default)</option><option value="verified">Verified</option><option value="restricted">Restricted</option></select></label>
+              <label>License / ownership label<input id="asset-import-license-name" maxlength="160" placeholder="e.g. Owned media, CC BY 4.0" /></label>
+              <label class="wide">License URL <small>Optional</small><input id="asset-import-license-url" type="url" maxlength="2048" placeholder="https://…" /></label>
+              <label class="wide">Attribution text <small>Optional</small><input id="asset-import-attribution" maxlength="500" placeholder="Required attribution, if any" /></label>
+            </div>
+            <div class="form-actions"><p id="asset-import-message" class="muted" role="status">Scan the inbox to find supported media files.</p><button id="scan-assets-button" class="button secondary" type="button">Scan import inbox</button></div>
+            <div id="asset-inbox-list" class="asset-inbox-list"><div class="empty">No scan results yet.</div></div>
+          </div>
           <div class="toolbar asset-toolbar"><input id="asset-query" type="search" placeholder="Search filename, category, or tags…" /><select id="asset-kind" aria-label="Filter asset type"><option value="">All media</option><option value="image">Images</option><option value="video">Videos</option><option value="audio">Audio</option></select><button id="assets-refresh" class="button secondary">Search</button></div>
           <div id="assets-grid" class="asset-grid"><div class="empty">Loading asset catalog…</div></div>
         </section>

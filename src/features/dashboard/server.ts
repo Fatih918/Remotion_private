@@ -1,8 +1,13 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import { readFile } from "node:fs/promises";
+import { lstat, mkdir, readFile, realpath } from "node:fs/promises";
+import path from "node:path";
 import { join, resolve } from "node:path";
 import type { SqliteBatchJobQueue, BatchJobStatus } from "../batch/SqliteBatchJobQueue";
 import type { FileAssetCatalogRepository } from "../assets/FileAssetCatalogRepository";
+import { scanAssetDirectory } from "../assets/scanAssetDirectory";
+import { importAssetFile } from "../assets/importAssetFile";
+import { processAndUpdateAsset } from "../assets/processAssetRecord";
+import { assetRecordSchema } from "../../schemas/asset";
 import { BATCH_JOB_STATUSES } from "../batch/SqliteBatchJobQueue";
 import type { FileTemplatePresetRepository } from "../templates/FileTemplatePresetRepository";
 import { marketingBriefSchema } from "../../schemas/marketing-brief";
@@ -12,6 +17,9 @@ export type ProductionDashboardOptions = {
   queue: SqliteBatchJobQueue;
   assets: FileAssetCatalogRepository;
   presets: FileTemplatePresetRepository;
+  assetInboxDirectory?: string;
+  assetRoot?: string;
+  thumbnailRoot?: string;
 };
 
 const assetRequirementSchema = z.object({
@@ -39,6 +47,20 @@ const createMarketingJobSchema = z.object({
   }).strict(),
   maxAttempts: z.number().int().min(1).max(5).optional(),
 }).strict();
+
+const assetImportSchema = z.object({
+  relativeSourcePath: z.string().min(1).max(512),
+  category: z.string().min(1).max(64).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
+  tags: z.array(z.string().min(1).max(40).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)).max(30),
+  licenseStatus: z.enum(["verified", "unknown", "restricted"]),
+  licenseName: z.string().max(160).optional(),
+  licenseUrl: z.string().url().max(2048).optional(),
+  attributionText: z.string().max(500).optional(),
+}).strict().superRefine((value, context) => {
+  if (value.licenseStatus === "verified" && !value.licenseName?.trim()) {
+    context.addIssue({ code: "custom", path: ["licenseName"], message: "A license or ownership label is required for verified assets." });
+  }
+});
 
 const MAX_REQUEST_BYTES = 64 * 1024;
 
@@ -137,6 +159,9 @@ async function serveStatic(pathname: string, response: ServerResponse): Promise<
 
 export function createProductionDashboardServer(options: ProductionDashboardOptions): Server {
   const { queue, assets, presets } = options;
+  const assetInboxDirectory = path.resolve(options.assetInboxDirectory ?? "data/assets/inbox");
+  const assetRoot = path.resolve(options.assetRoot ?? "data/assets/library");
+  const thumbnailRoot = path.resolve(options.thumbnailRoot ?? "public/asset-thumbnails");
 
   return createServer(async (request: IncomingMessage, response: ServerResponse) => {
     try {
@@ -227,6 +252,138 @@ export function createProductionDashboardServer(options: ProductionDashboardOpti
           return;
         }
         sendJson(response, 200, { result, job: queue.getById(cancelMatch[1]) });
+        return;
+      }
+
+      if (request.method === "GET" && pathname === "/api/assets/inbox") {
+        await mkdir(assetInboxDirectory, { recursive: true });
+        const items = await scanAssetDirectory(assetInboxDirectory, { maxFiles: 5000 });
+        sendJson(response, 200, {
+          root: assetInboxDirectory,
+          items: items.map(({ relativeSourcePath, fileName, kind, mimeType, fileSizeBytes, checksumSha256 }) => ({
+            relativeSourcePath, fileName, kind, mimeType, fileSizeBytes, checksumSha256,
+          })),
+        });
+        return;
+      }
+
+      if (request.method === "POST" && pathname === "/api/assets/import") {
+        assertSameOrigin(request);
+        if (!request.headers["content-type"]?.toLowerCase().startsWith("application/json")) {
+          sendError(response, 415, "Content-Type must be application/json.");
+          return;
+        }
+        const parsed = assetImportSchema.safeParse(await readJsonBody(request));
+        if (!parsed.success) {
+          sendJson(response, 400, {
+            error: "Invalid asset import payload.",
+            issues: parsed.error.issues.map((issue) => ({ path: issue.path.join("."), message: issue.message })),
+          });
+          return;
+        }
+        await mkdir(assetInboxDirectory, { recursive: true });
+        const scannedFiles = await scanAssetDirectory(assetInboxDirectory, { maxFiles: 5000 });
+        const scannedFile = scannedFiles.find((item) => item.relativeSourcePath === parsed.data.relativeSourcePath);
+        if (!scannedFile) {
+          sendError(response, 404, "Asset was not found in the configured import inbox. Scan again.");
+          return;
+        }
+        const rootRealPath = await realpath(assetInboxDirectory);
+        const sourceRealPath = await realpath(scannedFile.sourcePath);
+        const relativeSource = path.relative(rootRealPath, sourceRealPath);
+        if (!relativeSource || relativeSource === ".." || relativeSource.startsWith(`..${path.sep}`) || path.isAbsolute(relativeSource)) {
+          sendError(response, 400, "Asset source resolves outside the configured import inbox.");
+          return;
+        }
+        const duplicate = await assets.search({ checksumSha256: scannedFile.checksumSha256, limit: 1 });
+        if (duplicate.total > 0) {
+          sendError(response, 409, `This file is already registered as asset ${duplicate.items[0].id}.`);
+          return;
+        }
+        await mkdir(assetRoot, { recursive: true });
+        const assetRootStat = await lstat(assetRoot);
+        if (!assetRootStat.isDirectory() || assetRootStat.isSymbolicLink()) {
+          sendError(response, 400, "Configured ASSET_ROOT must be a real directory, not a symlink.");
+          return;
+        }
+        const managedAssetRoot = await realpath(assetRoot);
+        const imported = await importAssetFile(scannedFile, {
+          assetRoot: managedAssetRoot,
+          category: parsed.data.category,
+          tags: parsed.data.tags,
+        });
+        const record = assetRecordSchema.parse({
+          ...imported,
+          license: {
+            status: parsed.data.licenseStatus,
+            ...(parsed.data.licenseName?.trim() ? { name: parsed.data.licenseName.trim() } : {}),
+            ...(parsed.data.licenseUrl ? { url: parsed.data.licenseUrl } : {}),
+            ...(parsed.data.attributionText?.trim() ? { attributionText: parsed.data.attributionText.trim() } : {}),
+          },
+        });
+        const saved = await assets.create(record);
+        sendJson(response, 201, { asset: saved });
+        return;
+      }
+
+      const thumbnailMatch = pathname.match(/^\/api\/assets\/([0-9a-f-]{36})\/thumbnail$/i);
+      if (request.method === "GET" && thumbnailMatch) {
+        const asset = await assets.getById(thumbnailMatch[1]);
+        if (!asset?.thumbnailPath) {
+          sendError(response, 404, "Asset thumbnail not found.");
+          return;
+        }
+        const thumbnailRootStat = await lstat(thumbnailRoot);
+        if (!thumbnailRootStat.isDirectory() || thumbnailRootStat.isSymbolicLink()) {
+          sendError(response, 404, "Configured thumbnail directory is missing or unsafe.");
+          return;
+        }
+        const thumbnailDirectory = await realpath(thumbnailRoot);
+        const thumbnailFile = path.resolve(thumbnailDirectory, asset.thumbnailPath);
+        const relativeThumbnail = path.relative(thumbnailDirectory, thumbnailFile);
+        if (!relativeThumbnail || relativeThumbnail === ".." || relativeThumbnail.startsWith(`..${path.sep}`) || path.isAbsolute(relativeThumbnail)) {
+          sendError(response, 400, "Asset thumbnail path is outside the configured thumbnail directory.");
+          return;
+        }
+        const thumbnailFileStat = await lstat(thumbnailFile);
+        if (!thumbnailFileStat.isFile() || thumbnailFileStat.isSymbolicLink()) {
+          sendError(response, 404, "Asset thumbnail file is missing or unsafe.");
+          return;
+        }
+        response.writeHead(200, {
+          "content-type": "image/jpeg",
+          "cache-control": "private, max-age=300",
+          "x-content-type-options": "nosniff",
+        });
+        response.end(await readFile(thumbnailFile));
+        return;
+      }
+
+      const processAssetMatch = pathname.match(/^\/api\/assets\/([0-9a-f-]{36})\/process$/i);
+      if (request.method === "POST" && processAssetMatch) {
+        assertSameOrigin(request);
+        const asset = await assets.getById(processAssetMatch[1]);
+        if (!asset) {
+          sendError(response, 404, "Asset not found.");
+          return;
+        }
+        const assetRootStat = await lstat(assetRoot);
+        if (!assetRootStat.isDirectory() || assetRootStat.isSymbolicLink()) {
+          sendError(response, 400, "Configured ASSET_ROOT must be a real directory, not a symlink.");
+          return;
+        }
+        const thumbnailDirectory = path.resolve(thumbnailRoot);
+        await mkdir(thumbnailDirectory, { recursive: true });
+        const thumbnailStat = await lstat(thumbnailDirectory);
+        if (!thumbnailStat.isDirectory() || thumbnailStat.isSymbolicLink()) {
+          sendError(response, 400, "Configured thumbnail directory must be a real directory, not a symlink.");
+          return;
+        }
+        const processed = await processAndUpdateAsset(asset, assets, {
+          assetRoot: await realpath(assetRoot),
+          thumbnailRoot: await realpath(thumbnailDirectory),
+        });
+        sendJson(response, 200, { asset: processed });
         return;
       }
 

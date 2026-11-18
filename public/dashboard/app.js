@@ -126,6 +126,77 @@ async function loadJobDetail(id) {
   $("job-detail").classList.remove("hidden");
   $("job-detail").scrollIntoView({ behavior:"smooth", block:"nearest" });
 }
+async function loadAssetInbox() {
+  const message = $("asset-import-message");
+  const button = $("scan-assets-button");
+  button.disabled = true;
+  message.textContent = "Scanning configured import inbox…";
+  try {
+    const data = await api("/api/assets/inbox");
+    message.textContent = `${data.items.length} supported file(s) found in ${data.root}`;
+    $("asset-inbox-list").innerHTML = data.items.length ? data.items.map((item) => `<article class="inbox-row">
+      <div><strong>${esc(item.fileName)}</strong><p>${esc(item.relativeSourcePath)} · ${esc(item.kind)} · ${(item.fileSizeBytes / 1048576).toFixed(2)} MB</p></div>
+      <button class="button secondary" type="button" data-import-asset="${esc(item.relativeSourcePath)}">Import</button>
+    </article>`).join("") : '<div class="empty">No supported media files found. Copy images, video, or audio into the inbox folder.</div>';
+    $("asset-inbox-list").querySelectorAll("[data-import-asset]").forEach((itemButton) => {
+      itemButton.addEventListener("click", () => importInboxAsset(itemButton.dataset.importAsset, itemButton));
+    });
+  } catch (error) {
+    message.textContent = error.message;
+  } finally {
+    button.disabled = false;
+  }
+}
+async function importInboxAsset(relativeSourcePath, button) {
+  const message = $("asset-import-message");
+  const category = $("asset-import-category").value.trim();
+  const tags = $("asset-import-tags").value.split(",").map((tag) => tag.trim()).filter(Boolean);
+  const licenseStatus = $("asset-import-license").value;
+  const licenseName = $("asset-import-license-name").value.trim();
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(category)) {
+    message.textContent = "Category must use lowercase kebab-case (e.g. product-demo).";
+    return;
+  }
+  if (tags.some((tag) => !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(tag))) {
+    message.textContent = "Every tag must use lowercase kebab-case.";
+    return;
+  }
+  if (licenseStatus === "verified" && !licenseName) {
+    message.textContent = "Provide a license or ownership label before marking an asset verified.";
+    return;
+  }
+  button.disabled = true;
+  message.textContent = `Importing ${relativeSourcePath}…`;
+  try {
+    const result = await api("/api/assets/import", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        relativeSourcePath, category, tags, licenseStatus,
+        ...(licenseName ? { licenseName } : {}),
+        ...($("asset-import-license-url").value.trim() ? { licenseUrl: $("asset-import-license-url").value.trim() } : {}),
+        ...($("asset-import-attribution").value.trim() ? { attributionText: $("asset-import-attribution").value.trim() } : {}),
+      }),
+    });
+    message.textContent = `Imported ${result.asset.fileName} as ${result.asset.id}. Run metadata processing to detect dimensions and duration.`;
+    await Promise.all([loadAssets(), loadAssetInbox()]);
+  } catch (error) {
+    message.textContent = error.message;
+    button.disabled = false;
+  }
+}
+async function processAssetMetadata(id, button) {
+  button.disabled = true;
+  button.textContent = "Processing…";
+  try {
+    await api(`/api/assets/${encodeURIComponent(id)}/process`, { method: "POST" });
+    await loadAssets();
+  } catch (error) {
+    $("asset-import-message").textContent = error.message;
+    button.disabled = false;
+    button.textContent = "Process metadata";
+  }
+}
 async function loadAssets() {
   const query = $("asset-query").value.trim();
   const kind = $("asset-kind").value;
@@ -135,11 +206,17 @@ async function loadAssets() {
   const data = await api(`/api/assets?${params}`);
   $("asset-total").textContent = `${data.total} assets`;
   $("assets-grid").innerHTML = data.items.length ? data.items.map((asset) => `<article class="asset-card">
+    ${asset.thumbnailPath ? `<img class="asset-thumbnail" src="/api/assets/${encodeURIComponent(asset.id)}/thumbnail" alt="" loading="lazy" />` : ""}
     <strong>${esc(asset.fileName)}</strong>
     <p>${esc(asset.kind)} · ${esc(asset.category)} · ${(asset.fileSizeBytes/1048576).toFixed(2)} MB</p>
     <div class="asset-tags">${asset.tags.map((tag) => `<span>${esc(tag)}</span>`).join("")}</div>
     <div class="license">License: ${esc(asset.license.status)} · State: ${esc(asset.state)}</div>
+    <div class="license">Media: ${asset.media.width && asset.media.height ? `${asset.media.width}×${asset.media.height}` : "Dimensions not processed"} · ${asset.media.durationSeconds ? `${asset.media.durationSeconds.toFixed(1)}s` : "No duration"}</div>
+    <button class="row-action" type="button" data-process-asset="${esc(asset.id)}">Process metadata</button>
   </article>`).join("") : '<div class="empty">No assets match this search.</div>';
+  $("assets-grid").querySelectorAll("[data-process-asset]").forEach((button) => {
+    button.addEventListener("click", () => processAssetMetadata(button.dataset.processAsset, button));
+  });
 }
 async function refreshAll() {
   try { await Promise.all([loadOverview(),loadJobs(),loadAssets()]); }
@@ -150,9 +227,11 @@ $("refresh-button").addEventListener("click",refreshAll);
 $("jobs-refresh").addEventListener("click",loadJobs);
 $("job-status").addEventListener("change",loadJobs);
 $("assets-refresh").addEventListener("click",loadAssets);
+$("scan-assets-button").addEventListener("click",loadAssetInbox);
 $("asset-kind").addEventListener("change",loadAssets);
 $("asset-query").addEventListener("keydown",(event) => { if(event.key==="Enter") loadAssets(); });
 $("close-detail").addEventListener("click",() => $("job-detail").classList.add("hidden"));
 refreshAll();
+loadAssetInbox();
 loadPresets().catch(showError);
 setInterval(refreshAll,10000);

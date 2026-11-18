@@ -6,6 +6,7 @@ import type { AssetKind, AssetLicenseStatus, AssetRecord, AssetState } from "./c
 
 export type AssetSearchFilters = {
   query?: string;
+  checksumSha256?: string;
   kind?: AssetKind;
   state?: AssetState;
   category?: string;
@@ -146,6 +147,7 @@ export class FileAssetCatalogRepository {
     const requiredTags = filters.tags?.map((tag) => tag.toLocaleLowerCase()) ?? [];
     const filtered = records
       .filter((record) => {
+        if (filters.checksumSha256 && record.checksumSha256 !== filters.checksumSha256) return false;
         if (filters.kind && record.kind !== filters.kind) return false;
         if (filters.state && record.state !== filters.state) return false;
         if (filters.category && record.category !== filters.category) return false;
