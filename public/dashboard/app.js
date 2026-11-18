@@ -62,6 +62,7 @@ async function createMarketingJob(event) {
         payload: {
           brief,
           presetId: String(values.get("presetId") ?? ""),
+          ttsProvider: String(values.get("ttsProvider") ?? "edge"),
           ...(Object.keys(assetRequirements).length ? { assetRequirements } : {}),
         },
       }),
