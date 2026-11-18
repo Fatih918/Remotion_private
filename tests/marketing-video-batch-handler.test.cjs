@@ -339,7 +339,7 @@ test("marketing batch handler dispatches the requested local TTS provider and us
     assert.equal(edgeCalls, 0);
     const propsPath = path.join(workspaceDirectory, context.job.id, "composition-props.json");
     const props = JSON.parse(await fs.readFile(propsPath, "utf8"));
-    assert.match(props.voiceover.hook, /hook\\.wav$/);
+    assert.match(props.voiceover.hook, /hook\.wav$/);
     assert.equal((await fs.stat(path.join(publicDirectory, props.voiceover.hook))).isFile(), true);
     assert.ok(context.calls.some(([kind, level, message]) =>
       kind === "log" && level === "info" && message.includes("pocket TTS")));
