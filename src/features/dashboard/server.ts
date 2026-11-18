@@ -44,6 +44,7 @@ const createMarketingJobSchema = z.object({
     brief: marketingBriefSchema,
     presetId: z.string().min(2).max(64).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
     assetRequirements: assetRequirementsSchema.optional(),
+    ttsProvider: z.enum(["edge", "coqui", "pocket"]).default("edge"),
   }).strict(),
   maxAttempts: z.number().int().min(1).max(5).optional(),
 }).strict();

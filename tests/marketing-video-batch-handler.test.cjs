@@ -290,3 +290,60 @@ test("marketing batch handler rejects missing or unverified scene assets before 
   await assert.rejects(handler(context), /No eligible image asset matched scene "hook"/);
   assert.equal(generationCalled, false);
 });
+
+test("marketing batch handler dispatches the requested local TTS provider and uses WAV paths", async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "marketing-batch-tts-"));
+  const publicDirectory = path.join(root, "public");
+  const workspaceDirectory = path.join(root, "jobs");
+  const context = createContext({ brief, presetId: "vertical-marketing", ttsProvider: "pocket" });
+  let pocketCalls = 0;
+  let edgeCalls = 0;
+  const handler = createMarketingVideoBatchHandler({
+    publicDirectory,
+    workspaceDirectory,
+    textProvider: {
+      generateText: async () => JSON.stringify({
+        hook: "Hook.", problem: "Problem.", solution: "Solution.",
+        benefits: ["Benefit."], callToAction: "CTA.",
+      }),
+    },
+    voiceoverProvider: {
+      synthesize: async () => { edgeCalls += 1; },
+    },
+    voiceoverProviders: {
+      pocket: {
+        fileExtension: ".wav",
+        synthesize: async ({ outputPath }) => {
+          pocketCalls += 1;
+          await fs.mkdir(path.dirname(outputPath), { recursive: true });
+          await fs.writeFile(outputPath, Buffer.from("mock-wav"));
+        },
+      },
+    },
+    subtitleProvider: { transcribeMany: async (paths) => paths.map(() => []) },
+    presets: { getById: async () => createPreset() },
+    renderVideo: async (request) => {
+      await fs.mkdir(path.dirname(request.outputPath), { recursive: true });
+      await fs.writeFile(request.outputPath, Buffer.from([0, 0, 0, 8, 0x66, 0x74, 0x79, 0x70, 0x6d, 0x70, 0x34, 0x32]));
+    },
+    qualityCheck: async () => ({
+      status: "passed", filePath: "mock.mp4", fileSizeBytes: 12,
+      checkedAt: new Date().toISOString(), checks: [],
+    }),
+    outputManager: { register: async (input) => ({ id: "tts-output", ...input }) },
+  });
+
+  try {
+    await handler(context);
+    assert.equal(pocketCalls, 5);
+    assert.equal(edgeCalls, 0);
+    const propsPath = path.join(workspaceDirectory, context.job.id, "composition-props.json");
+    const props = JSON.parse(await fs.readFile(propsPath, "utf8"));
+    assert.match(props.voiceover.hook, /hook\.wav$/);
+    assert.equal((await fs.stat(path.join(publicDirectory, props.voiceover.hook))).isFile(), true);
+    assert.ok(context.calls.some(([kind, level, message]) =>
+      kind === "log" && level === "info" && message.includes("pocket TTS")));
+  } finally {
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});
