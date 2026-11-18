@@ -1,5 +1,6 @@
 import { freemem, totalmem } from "node:os";
 import { EdgeTTSProvider } from "../voiceover/EdgeTTSProvider";
+import { LocalPythonTTSProvider } from "../voiceover/LocalPythonTTSProvider";
 import { WhisperSubtitleProvider } from "../subtitles/WhisperSubtitleProvider";
 import { OllamaTextGenerationProvider } from "../ollama/OllamaTextGenerationProvider";
 import { ProductionOutputManager } from "../outputs/ProductionOutputManager";
@@ -55,6 +56,27 @@ const marketingVideoHandler = createMarketingVideoBatchHandler({
     voice: process.env.EDGE_TTS_VOICE ?? "id-ID-ArdiNeural",
     lang: process.env.EDGE_TTS_LANG ?? "id-ID",
   }),
+  voiceoverProviders: {
+    edge: new EdgeTTSProvider({
+      voice: process.env.EDGE_TTS_VOICE ?? "id-ID-ArdiNeural",
+      lang: process.env.EDGE_TTS_LANG ?? "id-ID",
+    }),
+    coqui: new LocalPythonTTSProvider({
+      backend: "coqui",
+      pythonExecutable: process.env.COQUI_PYTHON ?? "python",
+      scriptPath: process.env.LOCAL_TTS_SCRIPT ?? "scripts/local_tts_bridge.py",
+      model: process.env.COQUI_MODEL ?? "tts_models/multilingual/multi-dataset/xtts_v2",
+      language: process.env.COQUI_LANGUAGE ?? "id",
+      referenceAudio: process.env.COQUI_REFERENCE_AUDIO,
+    }),
+    pocket: new LocalPythonTTSProvider({
+      backend: "pocket",
+      pythonExecutable: process.env.POCKET_TTS_PYTHON ?? "python",
+      scriptPath: process.env.LOCAL_TTS_SCRIPT ?? "scripts/local_tts_bridge.py",
+      configPath: process.env.POCKET_TTS_CONFIG,
+      referenceAudio: process.env.POCKET_TTS_REFERENCE_AUDIO,
+    }),
+  },
   subtitleProvider: new WhisperSubtitleProvider({
     pythonExecutable: process.env.PYTHON ?? "python",
     model: process.env.WHISPER_MODEL ?? "base",
