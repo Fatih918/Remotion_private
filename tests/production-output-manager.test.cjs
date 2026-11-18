@@ -80,3 +80,43 @@ test("rejects symlinked rendered sources", async (t) => {
     await assert.rejects(manager.register(input(linked)), /non-empty regular file/);
   });
 });
+
+
+test("registration is idempotent per job and returns the verified committed output", async () => {
+  await withOutput(async ({ manager, source }) => {
+    const jobId = randomUUID();
+    const first = await manager.register(input(source, { jobId }));
+    const secondSource = source.replace(".mp4", "-retry.mp4");
+    await fs.writeFile(secondSource, "different retry render");
+    const second = await manager.register(input(secondSource, { jobId }));
+    assert.equal(second.id, jobId);
+    assert.equal(second.id, first.id);
+    assert.equal(second.checksumSha256, first.checksumSha256);
+    assert.equal((await manager.getByJobId(jobId)).id, first.id);
+    assert.equal((await manager.list({ jobId })).length, 1);
+  });
+});
+
+test("registration recovers an orphaned output file left before manifest publication", async () => {
+  await withOutput(async ({ manager, source, outputRoot }) => {
+    const jobId = randomUUID();
+    const orphanPath = path.join(outputRoot, "files", "jobs", jobId + ".mp4");
+    await fs.mkdir(path.dirname(orphanPath), { recursive: true });
+    await fs.writeFile(orphanPath, "orphan from a crashed registration");
+    const record = await manager.register(input(source, { jobId }));
+    assert.equal(record.id, jobId);
+    assert.equal((await manager.verify(jobId)).valid, true);
+    assert.equal((await manager.list({ jobId })).length, 1);
+  });
+});
+
+test("registration rejects metadata conflicts for an already committed job", async () => {
+  await withOutput(async ({ manager, source }) => {
+    const jobId = randomUUID();
+    await manager.register(input(source, { jobId }));
+    await assert.rejects(
+      manager.register(input(source, { jobId, presetId: "another-preset" })),
+      /different metadata/,
+    );
+  });
+});

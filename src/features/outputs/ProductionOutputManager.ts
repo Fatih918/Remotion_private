@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { createReadStream } from "node:fs";
-import { copyFile, lstat, mkdir, opendir, readFile, rename, rm, writeFile, link } from "node:fs/promises";
+import { copyFile, lstat, mkdir, opendir, readFile, rm, writeFile, link } from "node:fs/promises";
 import path from "node:path";
 import { productionOutputSchema, type OutputQcStatus, type ProductionOutput } from "./contracts";
 
@@ -72,6 +72,19 @@ export class ProductionOutputManager {
     const compositionId = productionOutputSchema.shape.compositionId.parse(input.compositionId);
     const qcStatus = input.qcStatus ?? "not-run";
     productionOutputSchema.shape.qcStatus.parse(qcStatus);
+    await this.ensureDirectories();
+
+    // One output per job: the job UUID is also the stable output UUID.
+    const manifestDestination = this.manifestPath(jobId);
+    const existing = await this.getById(jobId);
+    if (existing) {
+      if (existing.jobId !== jobId || existing.presetId !== presetId || existing.compositionId !== compositionId) {
+        throw new Error("A production output already exists for this job with different metadata.");
+      }
+      const verification = await this.verify(jobId);
+      if (!verification.valid) throw new Error("Existing production output failed checksum verification.");
+      return existing;
+    }
 
     const sourcePath = path.resolve(input.renderedFilePath);
     const sourceInfo = await lstat(sourcePath);
@@ -82,19 +95,24 @@ export class ProductionOutputManager {
     const mimeType = MIME_TYPES[extension];
     if (!mimeType) throw new Error("Rendered output extension is not supported.");
 
-    await this.ensureDirectories();
-    const id = randomUUID();
-    const createdAt = new Date().toISOString();
-    const dateFolder = createdAt.slice(0, 7).replace("-", "/");
-    const relativePath = `files/${dateFolder}/${presetId}-${id}${extension}`;
+    const relativePath = `files/jobs/${jobId}${extension}`;
     const destination = path.join(this.root, ...relativePath.split("/"));
-    const destinationDirectory = path.dirname(destination);
-    await ensureRealDirectory(destinationDirectory);
+    await ensureRealDirectory(path.dirname(destination));
 
-    const temporaryOutput = `${destination}.tmp`;
-    const temporaryManifest = path.join(this.manifestsDirectory, `.${id}.tmp`);
-    const manifestDestination = this.manifestPath(id);
+    // A crash can leave a file without its manifest. It is an orphan, not a
+    // committed output, so a retry may replace it after validating it is regular.
+    try {
+      const orphanInfo = await lstat(destination);
+      if (!orphanInfo.isFile() || orphanInfo.isSymbolicLink()) {
+        throw new Error("Unregistered output path is not a regular file.");
+      }
+      await rm(destination);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    }
 
+    const temporaryOutput = `${destination}.${randomUUID()}.tmp`;
+    const temporaryManifest = path.join(this.manifestsDirectory, `.${jobId}.${randomUUID()}.tmp`);
     try {
       await copyFile(sourcePath, temporaryOutput);
       const copiedInfo = await lstat(temporaryOutput);
@@ -109,9 +127,12 @@ export class ProductionOutputManager {
         throw new Error("Rendered source changed while it was being registered.");
       }
 
-      await rename(temporaryOutput, destination);
+      // link() is create-only: it cannot silently overwrite a concurrently
+      // published output or manifest.
+      await link(temporaryOutput, destination);
+      await rm(temporaryOutput, { force: true });
       const record = productionOutputSchema.parse({
-        id,
+        id: jobId,
         jobId,
         presetId,
         compositionId,
@@ -121,17 +142,14 @@ export class ProductionOutputManager {
         fileSizeBytes: copiedInfo.size,
         checksumSha256: copiedChecksum,
         qcStatus,
-        createdAt,
+        createdAt: new Date().toISOString(),
       });
       await writeFile(temporaryManifest, `${JSON.stringify(record, null, 2)}\n`, { flag: "wx" });
       await link(temporaryManifest, manifestDestination);
-      await rm(temporaryManifest, { force: true });
       return record;
-    } catch (error) {
+    } finally {
       await rm(temporaryOutput, { force: true });
       await rm(temporaryManifest, { force: true });
-      await rm(destination, { force: true });
-      throw error;
     }
   }
 
@@ -146,6 +164,13 @@ export class ProductionOutputManager {
       if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
       throw error;
     }
+  }
+
+  async getByJobId(jobId: string): Promise<ProductionOutput | null> {
+    productionOutputSchema.shape.jobId.parse(jobId);
+    const outputs = await this.list({ jobId, limit: 500 });
+    if (outputs.length > 1) throw new Error("Multiple production outputs exist for one job; manual reconciliation is required.");
+    return outputs[0] ?? null;
   }
 
   async list(options: { limit?: number; offset?: number; jobId?: string } = {}): Promise<ProductionOutput[]> {
