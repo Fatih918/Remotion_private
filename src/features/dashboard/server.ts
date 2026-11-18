@@ -326,6 +326,34 @@ export function createProductionDashboardServer(options: ProductionDashboardOpti
         return;
       }
 
+      const thumbnailMatch = pathname.match(/^\/api\/assets\/([0-9a-f-]{36})\/thumbnail$/i);
+      if (request.method === "GET" && thumbnailMatch) {
+        const asset = await assets.getById(thumbnailMatch[1]);
+        if (!asset?.thumbnailPath) {
+          sendError(response, 404, "Asset thumbnail not found.");
+          return;
+        }
+        const thumbnailDirectory = await realpath(thumbnailRoot);
+        const thumbnailFile = path.resolve(thumbnailDirectory, asset.thumbnailPath);
+        const relativeThumbnail = path.relative(thumbnailDirectory, thumbnailFile);
+        if (!relativeThumbnail || relativeThumbnail === ".." || relativeThumbnail.startsWith(`..${path.sep}`) || path.isAbsolute(relativeThumbnail)) {
+          sendError(response, 400, "Asset thumbnail path is outside the configured thumbnail directory.");
+          return;
+        }
+        const thumbnailFileStat = await lstat(thumbnailFile);
+        if (!thumbnailFileStat.isFile() || thumbnailFileStat.isSymbolicLink()) {
+          sendError(response, 404, "Asset thumbnail file is missing or unsafe.");
+          return;
+        }
+        response.writeHead(200, {
+          "content-type": "image/jpeg",
+          "cache-control": "private, max-age=300",
+          "x-content-type-options": "nosniff",
+        });
+        response.end(await readFile(thumbnailFile));
+        return;
+      }
+
       const processAssetMatch = pathname.match(/^\/api\/assets\/([0-9a-f-]{36})\/process$/i);
       if (request.method === "POST" && processAssetMatch) {
         assertSameOrigin(request);
