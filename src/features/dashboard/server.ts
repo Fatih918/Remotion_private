@@ -277,6 +277,11 @@ export function createProductionDashboardServer(options: ProductionDashboardOpti
 
       const outputVerifyMatch = pathname.match(/^\/api\/outputs\/([0-9a-f-]{36})\/verify$/i);
       if (request.method === "POST" && outputVerifyMatch) {
+        assertSameOrigin(request);
+        if (!await outputs.getById(outputVerifyMatch[1])) {
+          sendError(response, 404, "Production output not found.");
+          return;
+        }
         const result = await outputs.verify(outputVerifyMatch[1]);
         sendJson(response, 200, result);
         return;
@@ -284,6 +289,10 @@ export function createProductionDashboardServer(options: ProductionDashboardOpti
 
       const outputFileMatch = pathname.match(/^\/api\/outputs\/([0-9a-f-]{36})\/file$/i);
       if (request.method === "GET" && outputFileMatch) {
+        if (!await outputs.getById(outputFileMatch[1])) {
+          sendError(response, 404, "Production output not found.");
+          return;
+        }
         const { record, filePath } = await outputs.getFile(outputFileMatch[1]);
         const fileStat = await lstat(filePath);
         const rangeHeader = request.headers.range;
