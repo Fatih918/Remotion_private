@@ -16,6 +16,7 @@
           <a class="nav-link" href="#create-job">Create batch</a>
           <a class="nav-link" href="#jobs">Job queue</a>
           <a class="nav-link" href="#assets">Asset library</a>
+          <a class="nav-link" href="#outputs">Output library</a>
         </nav>
         <div class="sidebar-footer"><span class="status-dot"></span> Local instance <small>127.0.0.1</small></div>
       </aside>
@@ -102,6 +103,14 @@
           </div>
           <div class="toolbar asset-toolbar"><input id="asset-query" type="search" placeholder="Search filename, category, or tags…" /><select id="asset-kind" aria-label="Filter asset type"><option value="">All media</option><option value="image">Images</option><option value="video">Videos</option><option value="audio">Audio</option></select><button id="assets-refresh" class="button secondary">Search</button></div>
           <div id="assets-grid" class="asset-grid"><div class="empty">Loading asset catalog…</div></div>
+        </section>
+        <section id="outputs" class="section">
+          <div class="section-heading"><div><p class="eyebrow">RENDERED DELIVERABLES</p><h2>Production output library</h2></div>
+            <div class="toolbar"><span id="output-total" class="muted">0 outputs</span><button id="outputs-refresh" class="button secondary" type="button">Reload outputs</button></div>
+          </div>
+          <p class="muted">Completed videos are stored in the managed output directory. Previewing supports browser-compatible MP4/WebM formats.</p>
+          <div id="outputs-grid" class="output-grid"><div class="empty">Loading production outputs…</div></div>
+          <div class="form-actions"><span id="outputs-message" class="muted" role="status">Output checksums can be verified on demand.</span><button id="outputs-more" class="button secondary hidden" type="button">Load more</button></div>
         </section>
         <footer class="footer">Remotion Generate Video · Local-first dashboard · Auto-refresh every 10 seconds</footer>
       </main>
