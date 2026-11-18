@@ -1,3 +1,4 @@
+import { freemem } from "node:os";
 import { randomUUID } from "node:crypto";
 import type { BatchJob } from "./SqliteBatchJobQueue";
 
@@ -31,6 +32,9 @@ export type BatchWorkerOptions = {
   leaseMs?: number;
   retryDelayMs?: (attempt: number) => number;
   onError?: (error: unknown) => void;
+  minAvailableMemoryMb?: number;
+  getAvailableMemoryBytes?: () => number;
+  onResourceWait?: (availableMemoryMb: number, requiredMemoryMb: number) => void;
 };
 
 export class BatchWorker {
@@ -41,6 +45,10 @@ export class BatchWorker {
   private readonly leaseMs: number;
   private readonly retryDelayMs: (attempt: number) => number;
   private readonly onError: (error: unknown) => void;
+  private readonly minAvailableMemoryMb: number;
+  private readonly getAvailableMemoryBytes: () => number;
+  private readonly onResourceWait: (availableMemoryMb: number, requiredMemoryMb: number) => void;
+  private resourceBlocked = false;
   private running = false;
 
   constructor(options: BatchWorkerOptions) {
@@ -51,7 +59,13 @@ export class BatchWorker {
     this.leaseMs = options.leaseMs ?? 60_000;
     this.retryDelayMs = options.retryDelayMs ?? (() => 5_000);
     this.onError = options.onError ?? (() => undefined);
+    this.minAvailableMemoryMb = options.minAvailableMemoryMb ?? 0;
+    this.getAvailableMemoryBytes = options.getAvailableMemoryBytes ?? freemem;
+    this.onResourceWait = options.onResourceWait ?? (() => undefined);
 
+    if (!Number.isSafeInteger(this.minAvailableMemoryMb) || this.minAvailableMemoryMb < 0 || this.minAvailableMemoryMb > 1_048_576) {
+      throw new Error("Batch worker minimum available memory must be an integer between 0 and 1048576 MB.");
+    }
     if (!this.workerId.trim()) throw new Error("Batch worker ID is required.");
     if (!Number.isSafeInteger(this.pollIntervalMs) || this.pollIntervalMs < 50) {
       throw new Error("Batch worker poll interval must be at least 50 milliseconds.");
@@ -66,6 +80,17 @@ export class BatchWorker {
   }
 
   async runOnce(): Promise<boolean> {
+    const availableMemoryBytes = this.getAvailableMemoryBytes();
+    if (!Number.isFinite(availableMemoryBytes) || availableMemoryBytes < 0) {
+      throw new Error("Available system memory probe returned an invalid value.");
+    }
+    const availableMemoryMb = Math.floor(availableMemoryBytes / (1024 * 1024));
+    if (availableMemoryMb < this.minAvailableMemoryMb) {
+      if (!this.resourceBlocked) this.onResourceWait(availableMemoryMb, this.minAvailableMemoryMb);
+      this.resourceBlocked = true;
+      return false;
+    }
+    this.resourceBlocked = false;
     const job = this.queue.claimNext(this.workerId, this.leaseMs);
     if (!job) return false;
 

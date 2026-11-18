@@ -1,3 +1,4 @@
+import { freemem, totalmem } from "node:os";
 import { EdgeTTSProvider } from "../voiceover/EdgeTTSProvider";
 import { WhisperSubtitleProvider } from "../subtitles/WhisperSubtitleProvider";
 import { OllamaTextGenerationProvider } from "../ollama/OllamaTextGenerationProvider";
@@ -24,12 +25,16 @@ const workspaceDirectory = requiredPath("BATCH_WORKSPACE_DIR", "out/batch-jobs")
 const workerId = process.env.BATCH_WORKER_ID?.trim() || undefined;
 const pollIntervalMs = Number(process.env.BATCH_POLL_INTERVAL_MS ?? 1_000);
 const leaseMs = Number(process.env.BATCH_LEASE_MS ?? 60_000);
+const minAvailableMemoryMb = Number(process.env.BATCH_MIN_AVAILABLE_MEMORY_MB ?? 1_536);
 
 if (!Number.isSafeInteger(pollIntervalMs) || pollIntervalMs < 50) {
   throw new Error("BATCH_POLL_INTERVAL_MS must be an integer >= 50.");
 }
 if (!Number.isSafeInteger(leaseMs) || leaseMs < 1_000) {
   throw new Error("BATCH_LEASE_MS must be an integer >= 1000.");
+}
+if (!Number.isSafeInteger(minAvailableMemoryMb) || minAvailableMemoryMb < 0 || minAvailableMemoryMb > 1_048_576) {
+  throw new Error("BATCH_MIN_AVAILABLE_MEMORY_MB must be an integer between 0 and 1048576.");
 }
 
 const queue = new SqliteBatchJobQueue(queuePath, { maxConcurrent: 1 });
@@ -70,11 +75,18 @@ const worker = new BatchWorker({
   workerId,
   pollIntervalMs,
   leaseMs,
+  minAvailableMemoryMb,
+  getAvailableMemoryBytes: freemem,
+  onResourceWait: (availableMb, requiredMb) => {
+    process.stderr.write(`[batch-worker] Waiting for memory: ${availableMb} MB available; ${requiredMb} MB required.\\n`);
+  },
   onError: (error) => {
     const message = error instanceof Error ? error.stack ?? error.message : String(error);
     process.stderr.write(`[batch-worker] ${message}\\n`);
   },
 });
+
+process.stdout.write(`[batch-worker] System memory: ${Math.round(totalmem() / (1024 * 1024))} MB total; admission threshold: ${minAvailableMemoryMb} MB free.\\n`);
 
 let shuttingDown = false;
 const shutdown = () => {
