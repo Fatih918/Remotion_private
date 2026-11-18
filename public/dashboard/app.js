@@ -11,6 +11,57 @@ function showError(error) {
   console.error(error);
   $("last-updated").textContent = error.message;
 }
+async function loadPresets() {
+  const data = await api("/api/presets");
+  const select = $("job-preset");
+  const previous = select.value;
+  select.innerHTML = data.items.length
+    ? data.items.map((preset) => `<option value="${esc(preset.id)}">${esc(preset.name)} · ${preset.format.width}×${preset.format.height} · ${esc(preset.render.codec)}</option>`).join("")
+    : '<option value="">No compatible preset found</option>';
+  if (previous && data.items.some((preset) => preset.id === previous)) select.value = previous;
+  $("create-job-submit").disabled = data.items.length === 0;
+  if (!data.items.length) $("create-job-message").textContent = "Add a compatible MarketingVideo 720×1280, 30 FPS, MP4 preset in data/templates.";
+}
+async function createMarketingJob(event) {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const values = new FormData(form);
+  const keyFeatures = String(values.get("keyFeatures") ?? "").split(",").map((item) => item.trim()).filter(Boolean);
+  const brief = {
+    brandName: String(values.get("brandName") ?? "").trim(),
+    productName: String(values.get("productName") ?? "").trim(),
+    productDescription: String(values.get("productDescription") ?? "").trim(),
+    targetAudience: String(values.get("targetAudience") ?? "").trim(),
+    keyFeatures,
+    tone: String(values.get("tone") ?? "professional"),
+    objective: String(values.get("objective") ?? "awareness"),
+    language: String(values.get("language") ?? "Indonesian").trim(),
+  };
+  const callToAction = String(values.get("callToAction") ?? "").trim();
+  if (callToAction) brief.callToAction = callToAction;
+  const message = $("create-job-message");
+  const button = $("create-job-submit");
+  button.disabled = true;
+  message.textContent = "Submitting job…";
+  try {
+    const result = await api("/api/jobs", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        type: "marketing-video",
+        payload: { brief, presetId: String(values.get("presetId") ?? "") },
+      }),
+    });
+    message.textContent = `Job ${result.job.id} queued successfully.`;
+    form.reset();
+    form.elements.language.value = "Indonesian";
+    await refreshAll();
+  } catch (error) {
+    message.textContent = error.message;
+  } finally {
+    button.disabled = false;
+  }
+}
 async function loadOverview() {
   const data = await api("/api/overview");
   for (const key of ["queued","processing","completed","failed"]) $(`count-${key}`).textContent = data.counts[key];
@@ -80,6 +131,7 @@ async function refreshAll() {
   try { await Promise.all([loadOverview(),loadJobs(),loadAssets()]); }
   catch (error) { showError(error); }
 }
+$("create-job-form").addEventListener("submit",createMarketingJob);
 $("refresh-button").addEventListener("click",refreshAll);
 $("jobs-refresh").addEventListener("click",loadJobs);
 $("job-status").addEventListener("change",loadJobs);
@@ -88,4 +140,5 @@ $("asset-kind").addEventListener("change",loadAssets);
 $("asset-query").addEventListener("keydown",(event) => { if(event.key==="Enter") loadAssets(); });
 $("close-detail").addEventListener("click",() => $("job-detail").classList.add("hidden"));
 refreshAll();
+loadPresets().catch(showError);
 setInterval(refreshAll,10000);
