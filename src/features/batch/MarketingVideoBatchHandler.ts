@@ -245,10 +245,6 @@ export function createMarketingVideoBatchHandler(
     }
 
     assertNotAborted(context);
-    context.reportProgress(5, "Generating validated marketing script.");
-    const script = await generateMarketingScript(payload.brief, dependencies.textProvider);
-    assertNotAborted(context);
-
     const selectedTTSProvider = payload.ttsProvider === "edge"
       ? dependencies.voiceoverProviders?.edge ?? dependencies.voiceoverProvider
       : dependencies.voiceoverProviders?.[payload.ttsProvider];
@@ -256,6 +252,10 @@ export function createMarketingVideoBatchHandler(
       throw new Error(`TTS provider "${payload.ttsProvider}" is not configured on this worker.`);
     }
     const audioExtension = selectedTTSProvider.fileExtension ?? ".mp3";
+
+    context.reportProgress(5, "Generating validated marketing script.");
+    const script = await generateMarketingScript(payload.brief, dependencies.textProvider);
+    assertNotAborted(context);
 
     const narration: Record<Scene, string> = {
       hook: script.hook,
