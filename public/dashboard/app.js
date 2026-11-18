@@ -206,6 +206,7 @@ async function loadAssets() {
   const data = await api(`/api/assets?${params}`);
   $("asset-total").textContent = `${data.total} assets`;
   $("assets-grid").innerHTML = data.items.length ? data.items.map((asset) => `<article class="asset-card">
+    ${asset.thumbnailPath ? `<img class="asset-thumbnail" src="/api/assets/${encodeURIComponent(asset.id)}/thumbnail" alt="" loading="lazy" />` : ""}
     <strong>${esc(asset.fileName)}</strong>
     <p>${esc(asset.kind)} · ${esc(asset.category)} · ${(asset.fileSizeBytes/1048576).toFixed(2)} MB</p>
     <div class="asset-tags">${asset.tags.map((tag) => `<span>${esc(tag)}</span>`).join("")}</div>
