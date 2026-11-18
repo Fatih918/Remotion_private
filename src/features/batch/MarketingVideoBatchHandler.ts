@@ -304,6 +304,7 @@ export function createMarketingVideoBatchHandler(
       expectedWidth: preset.format.width,
       expectedHeight: preset.format.height,
       expectedFps: preset.format.fps,
+      expectedVideoCodec: preset.render.codec === "h265" ? "hevc" : "h264",
     });
     const status = qcStatus(report);
 
