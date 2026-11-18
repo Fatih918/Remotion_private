@@ -35,7 +35,7 @@ async function withDashboard(callback) {
   const address = server.address();
   const baseUrl = `http://127.0.0.1:${address.port}`;
   try {
-    await callback({ queue, assets, presets, baseUrl, assetInboxDirectory, assetRoot });
+    await callback({ queue, assets, presets, baseUrl, assetInboxDirectory, assetRoot, thumbnailRoot });
   } finally {
     await new Promise((resolve) => server.close(resolve));
     queue.close();
@@ -241,5 +241,36 @@ test("asset import requires license evidence for verified records and rejects cr
       }),
     });
     assert.equal(crossOrigin.status, 400);
+  });
+});
+
+
+test("serves only catalog-linked asset thumbnails", async () => {
+  await withDashboard(async ({ assets, baseUrl, thumbnailRoot }) => {
+    const id = "e81b9b50-9f5a-4f22-a7d3-7b0a9f81d5e0";
+    await fs.mkdir(thumbnailRoot, { recursive: true });
+    await fs.writeFile(path.join(thumbnailRoot, `${id}.jpg`), Buffer.from("thumbnail"));
+    await assets.create({
+      id,
+      kind: "image",
+      fileName: "source.png",
+      storagePath: `image/${id}.png`,
+      thumbnailPath: `${id}.jpg`,
+      mimeType: "image/png",
+      fileSizeBytes: 12,
+      checksumSha256: "a".repeat(64),
+      category: "test",
+      tags: [],
+      state: "available",
+      source: { type: "uploaded" },
+      license: { status: "unknown" },
+      media: { width: 640, height: 480 },
+      createdAt: "2026-11-18T00:00:00.000Z",
+      updatedAt: "2026-11-18T00:00:00.000Z",
+    });
+    const response = await fetch(`${baseUrl}/api/assets/${id}/thumbnail`);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("content-type"), "image/jpeg");
+    assert.equal(await response.text(), "thumbnail");
   });
 });
