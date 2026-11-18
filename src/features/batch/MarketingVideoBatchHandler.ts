@@ -183,6 +183,7 @@ export function createMarketingVideoBatchHandler(
       }
       const assetRoot = await realpath(path.resolve(dependencies.assetRoot));
       await mkdir(visualDirectory, { recursive: true });
+      const usedAssetIds = new Set<string>();
       for (const scene of SCENES) {
         const requirement = payload.assetRequirements[scene];
         if (!requirement) continue;
@@ -193,12 +194,13 @@ export function createMarketingVideoBatchHandler(
           requiredTags: requirement.requiredTags,
           orientation: requirement.orientation,
           licensePolicy: requirement.licensePolicy,
-          limit: 1,
+          limit: 100,
         });
-        const selected = selection.selected?.asset;
+        const selected = selection.alternatives.find((candidate) => !usedAssetIds.has(candidate.asset.id))?.asset;
         if (!selected) {
           throw new Error(`No eligible ${requirement.kind} asset matched scene "${scene}" (category: ${requirement.category}).`);
         }
+        usedAssetIds.add(selected.id);
         const sourcePath = path.resolve(assetRoot, ...selected.storagePath.split("/"));
         const sourceInfo = await lstat(sourcePath);
         if (!sourceInfo.isFile() || sourceInfo.isSymbolicLink() || sourceInfo.size !== selected.fileSizeBytes) {
