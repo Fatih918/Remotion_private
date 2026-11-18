@@ -18,6 +18,7 @@ type EdgeTTSProviderOptions = {
 };
 
 export class EdgeTTSProvider implements TextToSpeechProvider {
+  readonly fileExtension = ".mp3" as const;
   private readonly client: EdgeTTSClient;
   constructor(options: EdgeTTSProviderOptions = {}) {
     const configuration: EdgeTTSConfiguration = {
