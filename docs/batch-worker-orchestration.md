@@ -45,3 +45,14 @@ Each stage is injected deliberately. This keeps external processes and provider 
 This PR adds the worker runtime and reusable sequential pipeline engine. It does not yet ship a production `marketing-video` handler that wires the existing Ollama, Edge TTS, Whisper, asset selector, Remotion CLI, QC, and output manager together. That adapter is a separate integration step and must be validated against the local Windows toolchain (Python/Whisper, FFmpeg/FFprobe, Ollama, Edge TTS, and Remotion) before claiming end-to-end batch production.
 
 The SQLite queue uses Node's built-in `node:sqlite`; run on the repository's supported Node 22.13.1+ runtime. Keep worker concurrency at 1 on the current 8 GB RAM / integrated-GPU machine until memory and render stability are measured.
+
+## Resource-aware job admission
+
+The worker can defer claiming new jobs when the operating system reports less than the configured available-memory threshold. This is an admission guard: it does not terminate an active job or guarantee that a job will stay below a memory ceiling.
+
+- `BATCH_MIN_AVAILABLE_MEMORY_MB` configures the minimum free system memory required before claiming a job.
+- The default is 1536 MB, suitable as a conservative starting threshold for the current 8 GB workstation.
+- If memory is below the threshold, the worker leaves jobs queued and logs one warning per low-memory period. It resumes automatically when available memory recovers.
+- Set the value to `0` to disable the guard.
+
+This guard measures operating-system available memory, not just the Node.js process heap. Keep queue concurrency at 1. It is not a substitute for observing peak memory during real Whisper and Remotion jobs.
