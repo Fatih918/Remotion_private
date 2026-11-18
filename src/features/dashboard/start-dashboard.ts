@@ -1,6 +1,7 @@
 import { SqliteBatchJobQueue } from "../batch/SqliteBatchJobQueue";
 import { FileAssetCatalogRepository } from "../assets/FileAssetCatalogRepository";
 import { FileTemplatePresetRepository } from "../templates/FileTemplatePresetRepository";
+import { ProductionOutputManager } from "../outputs/ProductionOutputManager";
 import { createProductionDashboardServer } from "./server";
 
 const port = Number(process.env.DASHBOARD_PORT ?? 4173);
@@ -14,10 +15,12 @@ const assetInboxPath = process.env.ASSET_INBOX_DIR ?? "data/assets/inbox";
 const assetRoot = process.env.ASSET_ROOT ?? "data/assets/library";
 const thumbnailRoot = process.env.ASSET_THUMBNAIL_DIR ?? "public/asset-thumbnails";
 const presetPath = process.env.TEMPLATE_PRESET_DIR ?? "data/templates";
+const outputPath = process.env.PRODUCTION_OUTPUT_DIR ?? "data/outputs";
 const queue = new SqliteBatchJobQueue(queuePath, { maxConcurrent: 1 });
 const assets = new FileAssetCatalogRepository(catalogPath);
 const presets = new FileTemplatePresetRepository(presetPath);
-const server = createProductionDashboardServer({ queue, assets, presets, assetInboxDirectory: assetInboxPath, assetRoot, thumbnailRoot });
+const outputs = new ProductionOutputManager(outputPath);
+const server = createProductionDashboardServer({ queue, assets, presets, outputs, assetInboxDirectory: assetInboxPath, assetRoot, thumbnailRoot });
 
 server.listen(port, "127.0.0.1", () => {
   console.log("Remotion Production Dashboard is running.");
@@ -27,6 +30,7 @@ server.listen(port, "127.0.0.1", () => {
   console.log(`Asset import inbox: ${assetInboxPath}`);
   console.log(`Asset library: ${assetRoot}`);
   console.log(`Template presets: ${presetPath}`);
+  console.log(`Production outputs: ${outputPath}`);
   console.log("Dashboard is bound to localhost; it is not exposed to the network.");
 });
 
