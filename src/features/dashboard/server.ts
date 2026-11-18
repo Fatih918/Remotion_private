@@ -1,5 +1,5 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import { mkdir, readFile, realpath } from "node:fs/promises";
+import { lstat, mkdir, readFile, realpath } from "node:fs/promises";
 import path from "node:path";
 import { join, resolve } from "node:path";
 import type { SqliteBatchJobQueue, BatchJobStatus } from "../batch/SqliteBatchJobQueue";
@@ -291,7 +291,7 @@ export function createProductionDashboardServer(options: ProductionDashboardOpti
         const rootRealPath = await realpath(assetInboxDirectory);
         const sourceRealPath = await realpath(scannedFile.sourcePath);
         const relativeSource = path.relative(rootRealPath, sourceRealPath);
-        if (!relativeSource || relativeSource.startsWith("..") || path.isAbsolute(relativeSource)) {
+        if (!relativeSource || relativeSource === ".." || relativeSource.startsWith(`..${path.sep}`) || path.isAbsolute(relativeSource)) {
           sendError(response, 400, "Asset source resolves outside the configured import inbox.");
           return;
         }
@@ -300,8 +300,15 @@ export function createProductionDashboardServer(options: ProductionDashboardOpti
           sendError(response, 409, `This file is already registered as asset ${duplicate.items[0].id}.`);
           return;
         }
+        await mkdir(assetRoot, { recursive: true });
+        const assetRootStat = await lstat(assetRoot);
+        if (!assetRootStat.isDirectory() || assetRootStat.isSymbolicLink()) {
+          sendError(response, 400, "Configured ASSET_ROOT must be a real directory, not a symlink.");
+          return;
+        }
+        const managedAssetRoot = await realpath(assetRoot);
         const imported = await importAssetFile(scannedFile, {
-          assetRoot,
+          assetRoot: managedAssetRoot,
           category: parsed.data.category,
           tags: parsed.data.tags,
         });
@@ -327,9 +334,21 @@ export function createProductionDashboardServer(options: ProductionDashboardOpti
           sendError(response, 404, "Asset not found.");
           return;
         }
+        const assetRootStat = await lstat(assetRoot);
+        if (!assetRootStat.isDirectory() || assetRootStat.isSymbolicLink()) {
+          sendError(response, 400, "Configured ASSET_ROOT must be a real directory, not a symlink.");
+          return;
+        }
+        const thumbnailDirectory = path.resolve(thumbnailRoot);
+        await mkdir(thumbnailDirectory, { recursive: true });
+        const thumbnailStat = await lstat(thumbnailDirectory);
+        if (!thumbnailStat.isDirectory() || thumbnailStat.isSymbolicLink()) {
+          sendError(response, 400, "Configured thumbnail directory must be a real directory, not a symlink.");
+          return;
+        }
         const processed = await processAndUpdateAsset(asset, assets, {
-          assetRoot,
-          thumbnailRoot,
+          assetRoot: await realpath(assetRoot),
+          thumbnailRoot: await realpath(thumbnailDirectory),
         });
         sendJson(response, 200, { asset: processed });
         return;
