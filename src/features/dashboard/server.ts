@@ -275,14 +275,14 @@ export function createProductionDashboardServer(options: ProductionDashboardOpti
         return;
       }
 
-      const outputVerifyMatch = pathname.match(/^\\/api\\/outputs\\/([0-9a-f-]{36})\\/verify$/i);
+      const outputVerifyMatch = pathname.match(/^\/api\/outputs\/([0-9a-f-]{36})\/verify$/i);
       if (request.method === "POST" && outputVerifyMatch) {
         const result = await outputs.verify(outputVerifyMatch[1]);
         sendJson(response, 200, result);
         return;
       }
 
-      const outputFileMatch = pathname.match(/^\\/api\\/outputs\\/([0-9a-f-]{36})\\/file$/i);
+      const outputFileMatch = pathname.match(/^\/api\/outputs\/([0-9a-f-]{36})\/file$/i);
       if (request.method === "GET" && outputFileMatch) {
         const { record, filePath } = await outputs.getFile(outputFileMatch[1]);
         const fileStat = await lstat(filePath);
@@ -291,7 +291,7 @@ export function createProductionDashboardServer(options: ProductionDashboardOpti
         let end = fileStat.size - 1;
         let status = 200;
         if (rangeHeader) {
-          const match = /^bytes=(\\d*)-(\\d*)$/.exec(rangeHeader);
+          const match = /^bytes=(\d*)-(\d*)$/.exec(rangeHeader);
           if (!match || (!match[1] && !match[2])) {
             response.writeHead(416, { "content-range": `bytes */${fileStat.size}` });
             response.end();
