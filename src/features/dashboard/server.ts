@@ -4,11 +4,69 @@ import { join, resolve } from "node:path";
 import type { SqliteBatchJobQueue, BatchJobStatus } from "../batch/SqliteBatchJobQueue";
 import type { FileAssetCatalogRepository } from "../assets/FileAssetCatalogRepository";
 import { BATCH_JOB_STATUSES } from "../batch/SqliteBatchJobQueue";
+import type { FileTemplatePresetRepository } from "../templates/FileTemplatePresetRepository";
+import { marketingBriefSchema } from "../../schemas/marketing-brief";
+import { z } from "zod";
 
 export type ProductionDashboardOptions = {
   queue: SqliteBatchJobQueue;
   assets: FileAssetCatalogRepository;
+  presets: FileTemplatePresetRepository;
 };
+
+const createMarketingJobSchema = z.object({
+  type: z.literal("marketing-video"),
+  payload: z.object({
+    brief: marketingBriefSchema,
+    presetId: z.string().min(2).max(64).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
+  }).strict(),
+  maxAttempts: z.number().int().min(1).max(5).optional(),
+}).strict();
+
+const MAX_REQUEST_BYTES = 64 * 1024;
+
+async function readJsonBody(request: IncomingMessage): Promise<unknown> {
+  const chunks: Buffer[] = [];
+  let totalBytes = 0;
+  for await (const chunk of request) {
+    const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    totalBytes += buffer.length;
+    if (totalBytes > MAX_REQUEST_BYTES) throw new Error("Request body exceeds the 64 KB limit.");
+    chunks.push(buffer);
+  }
+  if (totalBytes === 0) throw new Error("Request body is required.");
+  try { return JSON.parse(Buffer.concat(chunks).toString("utf8")) as unknown; }
+  catch { throw new Error("Request body must contain valid JSON."); }
+}
+
+function assertSameOrigin(request: IncomingMessage): void {
+  const origin = request.headers.origin;
+  if (!origin) return;
+  const host = request.headers.host;
+  if (!host) throw new Error("Request host is missing.");
+  const parsedOrigin = new URL(origin);
+  const parsedHost = new URL(`http://${host}`);
+  if (
+    parsedOrigin.protocol !== "http:" ||
+    parsedOrigin.host !== parsedHost.host ||
+    !["127.0.0.1", "localhost"].includes(parsedOrigin.hostname)
+  ) {
+    throw new Error("Cross-origin dashboard requests are not allowed.");
+  }
+}
+
+function isSupportedMarketingPreset(preset: {
+  compositionId: string;
+  format: { width: number; height: number; fps: number };
+  render: { codec: string; concurrency: number };
+}): boolean {
+  return preset.compositionId === "MarketingVideo"
+    && preset.format.width === 720
+    && preset.format.height === 1280
+    && preset.format.fps === 30
+    && ["h264", "h265"].includes(preset.render.codec)
+    && preset.render.concurrency === 1;
+}
 
 const MIME_TYPES: Record<string, string> = {
   "/": "text/html; charset=utf-8",
@@ -61,7 +119,7 @@ async function serveStatic(pathname: string, response: ServerResponse): Promise<
 }
 
 export function createProductionDashboardServer(options: ProductionDashboardOptions): Server {
-  const { queue, assets } = options;
+  const { queue, assets, presets } = options;
 
   return createServer(async (request: IncomingMessage, response: ServerResponse) => {
     try {
@@ -70,6 +128,45 @@ export function createProductionDashboardServer(options: ProductionDashboardOpti
 
       if (request.method === "GET" && pathname === "/api/health") {
         sendJson(response, 200, { status: "ok", service: "remotion-production-dashboard" });
+        return;
+      }
+
+      if (request.method === "GET" && pathname === "/api/presets") {
+        const items = (await presets.list()).filter(isSupportedMarketingPreset);
+        sendJson(response, 200, { items: items.map(({ id, name, description, format, render }) => ({
+          id, name, description, format, render,
+        })) });
+        return;
+      }
+
+      if (request.method === "POST" && pathname === "/api/jobs") {
+        assertSameOrigin(request);
+        if (!request.headers["content-type"]?.toLowerCase().startsWith("application/json")) {
+          sendError(response, 415, "Content-Type must be application/json.");
+          return;
+        }
+        const parsed = createMarketingJobSchema.safeParse(await readJsonBody(request));
+        if (!parsed.success) {
+          sendJson(response, 400, {
+            error: "Invalid marketing-video job payload.",
+            issues: parsed.error.issues.map((issue) => ({
+              path: issue.path.join("."),
+              message: issue.message,
+            })),
+          });
+          return;
+        }
+        const preset = await presets.getById(parsed.data.payload.presetId);
+        if (!preset || !isSupportedMarketingPreset(preset)) {
+          sendError(response, 400, "Selected preset is missing or incompatible with the marketing-video worker.");
+          return;
+        }
+        const job = queue.enqueue({
+          type: parsed.data.type,
+          payload: parsed.data.payload,
+          maxAttempts: parsed.data.maxAttempts,
+        });
+        sendJson(response, 201, { job });
         return;
       }
 
