@@ -40,6 +40,8 @@ type OutputWriter = {
     renderedFilePath: string;
     qcStatus: "passed" | "warning";
   }): Promise<ProductionOutput>;
+  getByJobId?(jobId: string): Promise<ProductionOutput | null>;
+  verify?(id: string): Promise<{ valid: boolean }>;
 };
 
 export type MarketingVideoRenderRequest = {
@@ -105,6 +107,25 @@ export function createMarketingVideoBatchHandler(
     }
     if (preset.render.concurrency !== 1) {
       throw new Error("Marketing video batch rendering is restricted to concurrency 1 on the current production profile.");
+    }
+
+    // Recover a committed output if the previous attempt crashed before queue completion.
+    assertNotAborted(context);
+    const committedOutput = await dependencies.outputManager.getByJobId?.(jobId);
+    if (committedOutput) {
+      if (committedOutput.presetId !== preset.id || committedOutput.compositionId !== preset.compositionId) {
+        throw new Error("Existing output metadata does not match the retried job.");
+      }
+      if (!dependencies.outputManager.verify) {
+        throw new Error("Output verification is required before recovering a committed job.");
+      }
+      const verification = await dependencies.outputManager.verify(committedOutput.id);
+      if (!verification.valid) {
+        throw new Error("Existing production output failed checksum verification; manual reconciliation is required.");
+      }
+      context.log("info", "Recovered previously registered output: " + committedOutput.id + ".");
+      context.reportProgress(100, "Recovered completed production output.");
+      return committedOutput;
     }
 
     const jobWorkspace = path.join(workspaceDirectory, jobId);
