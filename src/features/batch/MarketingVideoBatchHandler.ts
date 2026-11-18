@@ -202,6 +202,10 @@ export function createMarketingVideoBatchHandler(
         }
         usedAssetIds.add(selected.id);
         const sourcePath = path.resolve(assetRoot, ...selected.storagePath.split("/"));
+        const lexicalSource = path.relative(assetRoot, sourcePath);
+        if (!lexicalSource || lexicalSource.startsWith("..") || path.isAbsolute(lexicalSource)) {
+          throw new Error(`Selected asset "${selected.id}" has a storage path outside ASSET_ROOT.`);
+        }
         const sourceInfo = await lstat(sourcePath);
         if (!sourceInfo.isFile() || sourceInfo.isSymbolicLink() || sourceInfo.size !== selected.fileSizeBytes) {
           throw new Error(`Selected asset "${selected.id}" is missing, unsafe, or has changed size.`);
