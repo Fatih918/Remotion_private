@@ -46,6 +46,7 @@ type BatchPayload = {
   brief: MarketingBriefInput;
   presetId: string;
   assetRequirements?: z.infer<typeof assetRequirementsSchema>;
+  ttsProvider: TTSProviderId;
 };
 
 type SubtitleProvider = {
