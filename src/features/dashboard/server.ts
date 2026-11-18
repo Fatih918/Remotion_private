@@ -295,6 +295,11 @@ export function createProductionDashboardServer(options: ProductionDashboardOpti
           sendError(response, 400, "Asset source resolves outside the configured import inbox.");
           return;
         }
+        const duplicate = await assets.search({ checksumSha256: scannedFile.checksumSha256, limit: 1 });
+        if (duplicate.total > 0) {
+          sendError(response, 409, `This file is already registered as asset ${duplicate.items[0].id}.`);
+          return;
+        }
         const imported = await importAssetFile(scannedFile, {
           assetRoot,
           category: parsed.data.category,
