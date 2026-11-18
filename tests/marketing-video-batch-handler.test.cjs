@@ -273,7 +273,7 @@ test("marketing batch handler selects verified catalog assets and stages scene v
 test("marketing batch handler rejects missing or unverified scene assets before script generation", async () => {
   let generationCalled = false;
   const handler = createMarketingVideoBatchHandler({
-    assetRoot: "unused",
+    assetRoot: process.cwd(),
     assetCatalog: { search: async () => ({ items: [], total: 0, limit: 500, offset: 0 }), getById: async () => null },
     textProvider: { generateText: async () => { generationCalled = true; return "{}"; } },
     voiceoverProvider: { synthesize: async () => undefined },
