@@ -129,3 +129,40 @@ test("marketing batch handler rejects unsupported preset formats before generati
   await assert.rejects(handler(context), /720x1280, 30 FPS/);
   assert.equal(generationCalled, false);
 });
+
+
+test("marketing batch handler recovers a verified output without regenerating media", async () => {
+  const jobId = randomUUID();
+  let generationCalled = false;
+  const committed = {
+    id: jobId,
+    jobId,
+    presetId: "vertical-marketing",
+    compositionId: "MarketingVideo",
+    fileName: jobId + ".mp4",
+    relativePath: "files/jobs/" + jobId + ".mp4",
+    mimeType: "video/mp4",
+    fileSizeBytes: 10,
+    checksumSha256: "a".repeat(64),
+    qcStatus: "passed",
+    createdAt: new Date().toISOString(),
+  };
+  const handler = createMarketingVideoBatchHandler({
+    textProvider: { generateText: async () => { generationCalled = true; return "{}"; } },
+    voiceoverProvider: { synthesize: async () => { generationCalled = true; } },
+    subtitleProvider: { transcribeMany: async () => { generationCalled = true; return []; } },
+    presets: { getById: async () => createPreset() },
+    outputManager: {
+      register: async () => committed,
+      getByJobId: async () => committed,
+      verify: async () => ({ valid: true }),
+    },
+    renderVideo: async () => { generationCalled = true; },
+  });
+  const context = createContext({ brief, presetId: "vertical-marketing" });
+  context.job.id = jobId;
+  const result = await handler(context);
+  assert.equal(result.id, jobId);
+  assert.equal(generationCalled, false);
+  assert.ok(context.calls.some(([name, progress]) => name === "progress" && progress === 100));
+});
