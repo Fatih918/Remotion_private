@@ -1,6 +1,8 @@
 import { Audio } from "@remotion/media";
 import {
   AbsoluteFill,
+  Img,
+  OffthreadVideo,
   Sequence,
   interpolate,
   staticFile,
@@ -69,6 +71,7 @@ type SlideProps = {
   textColor: string;
   accentColor: string;
   footer?: string;
+  visual?: { src: string; kind: "image" | "video" };
 };
 
 const Slide = ({
@@ -80,6 +83,7 @@ const Slide = ({
   textColor,
   accentColor,
   footer,
+  visual,
 }: SlideProps) => {
   const frame = useCurrentFrame();
   const opacity = interpolate(frame, [0, 12, 24], [0, 1, 1], {
@@ -93,16 +97,28 @@ const Slide = ({
     <AbsoluteFill
       style={{
         ...slideStyle(backgroundColor, textColor),
+        backgroundColor: visual ? "transparent" : backgroundColor,
         opacity,
         transform: `translateY(${translateY}px)`,
       }}
     >
-      <div style={{ ...eyebrowStyle, color: accentColor }}>{eyebrow}</div>
-      <h1 style={headingStyle}>{heading}</h1>
-      {body ? <p style={bodyStyle}>{body}</p> : null}
+      {visual ? (
+        <AbsoluteFill style={{ zIndex: 0 }}>
+          {visual.kind === "image" ? (
+            <Img src={staticFile(visual.src)} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+          ) : (
+            <OffthreadVideo src={staticFile(visual.src)} muted style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+          )}
+          <AbsoluteFill style={{ backgroundColor: "rgba(0, 0, 0, 0.58)" }} />
+        </AbsoluteFill>
+      ) : null}
+      <div style={{ ...eyebrowStyle, color: accentColor, position: "relative", zIndex: 1 }}>{eyebrow}</div>
+      <h1 style={{ ...headingStyle, position: "relative", zIndex: 1 }}>{heading}</h1>
+      {body ? <p style={{ ...bodyStyle, position: "relative", zIndex: 1 }}>{body}</p> : null}
       <div
         style={{
           position: "absolute",
+          zIndex: 1,
           bottom: 48,
           left: 60,
           right: 60,
@@ -171,6 +187,7 @@ export const MarketingVideo = (props: MarketingVideoProps) => {
     textColor,
     voiceover,
     subtitles,
+    visuals,
     voiceoverDurationsInFrames,
   } = props;
 
@@ -202,6 +219,7 @@ export const MarketingVideo = (props: MarketingVideoProps) => {
           brandName={brandName}
           eyebrow={productName}
           heading={hook}
+          visual={visuals?.hook}
           backgroundColor={backgroundColor}
           textColor={textColor}
           accentColor={accentColor}
@@ -216,6 +234,7 @@ export const MarketingVideo = (props: MarketingVideoProps) => {
           brandName={brandName}
           eyebrow="The problem"
           heading={problem}
+          visual={visuals?.problem}
           backgroundColor={backgroundColor}
           textColor={textColor}
           accentColor={accentColor}
@@ -230,6 +249,7 @@ export const MarketingVideo = (props: MarketingVideoProps) => {
           brandName={brandName}
           eyebrow="Meet the solution"
           heading={productName}
+          visual={visuals?.solution}
           body={solution}
           backgroundColor={backgroundColor}
           textColor={textColor}
@@ -245,6 +265,7 @@ export const MarketingVideo = (props: MarketingVideoProps) => {
           brandName={brandName}
           eyebrow="Why choose us"
           heading={benefits.join("  •  ")}
+          visual={visuals?.benefits}
           body={price ? `Available now — ${price}` : undefined}
           backgroundColor={backgroundColor}
           textColor={textColor}
@@ -263,6 +284,7 @@ export const MarketingVideo = (props: MarketingVideoProps) => {
           brandName={brandName}
           eyebrow="Take action"
           heading={callToAction}
+          visual={visuals?.callToAction}
           body={productName}
           backgroundColor={accentColor}
           textColor={backgroundColor}
