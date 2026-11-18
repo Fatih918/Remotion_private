@@ -6,6 +6,7 @@ const path = require("node:path");
 const { SqliteBatchJobQueue } = require("../.test-build/features/batch/SqliteBatchJobQueue.js");
 const { FileAssetCatalogRepository } = require("../.test-build/features/assets/FileAssetCatalogRepository.js");
 const { FileTemplatePresetRepository } = require("../.test-build/features/templates/FileTemplatePresetRepository.js");
+const { ProductionOutputManager } = require("../.test-build/features/outputs/ProductionOutputManager.js");
 const { createProductionDashboardServer } = require("../.test-build/features/dashboard/server.js");
 
 async function withDashboard(callback) {
@@ -13,6 +14,7 @@ async function withDashboard(callback) {
   const queue = new SqliteBatchJobQueue(path.join(directory, "jobs.sqlite"));
   const assets = new FileAssetCatalogRepository(path.join(directory, "catalog"));
   const presets = new FileTemplatePresetRepository(path.join(directory, "templates"));
+  const outputs = new ProductionOutputManager(path.join(directory, "outputs"));
   const assetInboxDirectory = path.join(directory, "inbox");
   const assetRoot = path.join(directory, "library");
   const thumbnailRoot = path.join(directory, "thumbnails");
@@ -27,7 +29,7 @@ async function withDashboard(callback) {
     createdAt: "2026-11-18T00:00:00.000Z",
     updatedAt: "2026-11-18T00:00:00.000Z",
   });
-  const server = createProductionDashboardServer({ queue, assets, presets, assetInboxDirectory, assetRoot, thumbnailRoot });
+  const server = createProductionDashboardServer({ queue, assets, presets, outputs, assetInboxDirectory, assetRoot, thumbnailRoot });
   await new Promise((resolve, reject) => {
     server.once("error", reject);
     server.listen(0, "127.0.0.1", resolve);
@@ -35,13 +37,50 @@ async function withDashboard(callback) {
   const address = server.address();
   const baseUrl = `http://127.0.0.1:${address.port}`;
   try {
-    await callback({ queue, assets, presets, baseUrl, assetInboxDirectory, assetRoot, thumbnailRoot });
+    await callback({ queue, assets, presets, outputs, baseUrl, assetInboxDirectory, assetRoot, thumbnailRoot });
   } finally {
     await new Promise((resolve) => server.close(resolve));
     queue.close();
     await fs.rm(directory, { recursive: true, force: true });
   }
 }
+
+test("lists, streams, and verifies registered production outputs", async () => {
+  await withDashboard(async ({ outputs, baseUrl }) => {
+    const jobId = "b3f8c9e2-1d6a-4b71-9f32-0c5e8a7d1b44";
+    const sourcePath = path.join(os.tmpdir(), `remotion-output-${jobId}.mp4`);
+    const videoBytes = Buffer.from("fake-mp4-content-for-range-test");
+    await fs.writeFile(sourcePath, videoBytes);
+    try {
+      const registered = await outputs.register({
+        jobId,
+        presetId: "marketing-vertical",
+        compositionId: "MarketingVideo",
+        renderedFilePath: sourcePath,
+        qcStatus: "passed",
+      });
+
+      const listing = await fetch(`${baseUrl}/api/outputs?limit=10`);
+      assert.equal(listing.status, 200);
+      const listed = await listing.json();
+      assert.equal(listed.items.length, 1);
+      assert.equal(listed.items[0].id, registered.id);
+
+      const ranged = await fetch(`${baseUrl}/api/outputs/${jobId}/file`, {
+        headers: { range: "bytes=0-3" },
+      });
+      assert.equal(ranged.status, 206);
+      assert.equal(ranged.headers.get("content-range"), `bytes 0-3/${videoBytes.length}`);
+      assert.deepEqual(Buffer.from(await ranged.arrayBuffer()), videoBytes.subarray(0, 4));
+
+      const verified = await fetch(`${baseUrl}/api/outputs/${jobId}/verify`, { method: "POST" });
+      assert.equal(verified.status, 200);
+      assert.equal((await verified.json()).valid, true);
+    } finally {
+      await fs.rm(sourcePath, { force: true });
+    }
+  });
+});
 
 test("serves dashboard shell and health status on localhost", async () => {
   await withDashboard(async ({ baseUrl }) => {
