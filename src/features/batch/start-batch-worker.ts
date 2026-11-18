@@ -1,0 +1,91 @@
+import { EdgeTTSProvider } from "../voiceover/EdgeTTSProvider";
+import { WhisperSubtitleProvider } from "../subtitles/WhisperSubtitleProvider";
+import { OllamaTextGenerationProvider } from "../ollama/OllamaTextGenerationProvider";
+import { ProductionOutputManager } from "../outputs/ProductionOutputManager";
+import { FileTemplatePresetRepository } from "../templates/FileTemplatePresetRepository";
+import { createMarketingVideoBatchHandler } from "./MarketingVideoBatchHandler";
+import { RemotionCliRenderer } from "./RemotionCliRenderer";
+import { BatchWorker } from "./BatchWorker";
+import { SqliteBatchJobQueue } from "./SqliteBatchJobQueue";
+
+function requiredPath(name: string, fallback: string): string {
+  const value = process.env[name]?.trim() || fallback;
+  return value;
+}
+
+const queuePath = requiredPath("BATCH_QUEUE_DB", "data/batch-jobs.sqlite");
+const presetDirectory = requiredPath("TEMPLATE_PRESET_DIR", "data/templates");
+const outputDirectory = requiredPath("PRODUCTION_OUTPUT_DIR", "data/outputs");
+const publicDirectory = requiredPath("PUBLIC_DIR", "public");
+const workspaceDirectory = requiredPath("BATCH_WORKSPACE_DIR", "out/batch-jobs");
+const workerId = process.env.BATCH_WORKER_ID?.trim() || undefined;
+const pollIntervalMs = Number(process.env.BATCH_POLL_INTERVAL_MS ?? 1_000);
+const leaseMs = Number(process.env.BATCH_LEASE_MS ?? 60_000);
+
+if (!Number.isSafeInteger(pollIntervalMs) || pollIntervalMs < 50) {
+  throw new Error("BATCH_POLL_INTERVAL_MS must be an integer >= 50.");
+}
+if (!Number.isSafeInteger(leaseMs) || leaseMs < 1_000) {
+  throw new Error("BATCH_LEASE_MS must be an integer >= 1000.");
+}
+
+const queue = new SqliteBatchJobQueue(queuePath, { maxConcurrent: 1 });
+const presets = new FileTemplatePresetRepository(presetDirectory);
+const outputManager = new ProductionOutputManager(outputDirectory);
+const renderer = new RemotionCliRenderer({
+  projectRoot: process.cwd(),
+  entryFile: process.env.REMOTION_ENTRY_FILE ?? "src/index.ts",
+});
+
+const marketingVideoHandler = createMarketingVideoBatchHandler({
+  textProvider: new OllamaTextGenerationProvider({
+    baseUrl: process.env.OLLAMA_BASE_URL,
+    model: process.env.OLLAMA_MODEL ?? "qwen3:1.7b",
+  }),
+  voiceoverProvider: new EdgeTTSProvider({
+    voice: process.env.EDGE_TTS_VOICE ?? "id-ID-ArdiNeural",
+    lang: process.env.EDGE_TTS_LANG ?? "id-ID",
+  }),
+  subtitleProvider: new WhisperSubtitleProvider({
+    pythonExecutable: process.env.PYTHON ?? "python",
+    model: process.env.WHISPER_MODEL ?? "base",
+    scriptPath: process.env.WHISPER_SCRIPT ?? "scripts/transcribe_audio.py",
+  }),
+  presets,
+  outputManager,
+  renderVideo: (request) => renderer.render(request),
+  publicDirectory,
+  workspaceDirectory,
+});
+
+const worker = new BatchWorker({
+  queue,
+  handlers: { "marketing-video": marketingVideoHandler },
+  workerId,
+  pollIntervalMs,
+  leaseMs,
+  onError: (error) => {
+    const message = error instanceof Error ? error.stack ?? error.message : String(error);
+    process.stderr.write(`[batch-worker] ${message}\\n`);
+  },
+});
+
+let shuttingDown = false;
+const shutdown = () => {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  process.stdout.write("[batch-worker] Shutdown requested; waiting for the active job to finish.\\n");
+  worker.stop();
+};
+process.once("SIGINT", shutdown);
+process.once("SIGTERM", shutdown);
+
+worker.start()
+  .catch((error: unknown) => {
+    process.stderr.write(`[batch-worker] Fatal error: ${error instanceof Error ? error.stack ?? error.message : String(error)}\\n`);
+    process.exitCode = 1;
+  })
+  .finally(() => {
+    queue.close();
+    process.stdout.write("[batch-worker] Stopped.\\n");
+  });
