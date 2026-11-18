@@ -33,6 +33,9 @@ if (!Number.isSafeInteger(pollIntervalMs) || pollIntervalMs < 50) {
 if (!Number.isSafeInteger(leaseMs) || leaseMs < 1_000) {
   throw new Error("BATCH_LEASE_MS must be an integer >= 1000.");
 }
+if (!Number.isSafeInteger(minAvailableMemoryMb) || minAvailableMemoryMb < 0 || minAvailableMemoryMb > 1_048_576) {
+  throw new Error("BATCH_MIN_AVAILABLE_MEMORY_MB must be an integer between 0 and 1048576.");
+}
 
 const queue = new SqliteBatchJobQueue(queuePath, { maxConcurrent: 1 });
 const presets = new FileTemplatePresetRepository(presetDirectory);
@@ -72,6 +75,11 @@ const worker = new BatchWorker({
   workerId,
   pollIntervalMs,
   leaseMs,
+  minAvailableMemoryMb,
+  getAvailableMemoryBytes: freemem,
+  onResourceWait: (availableMb, requiredMb) => {
+    process.stderr.write(`[batch-worker] Waiting for memory: ${availableMb} MB available; ${requiredMb} MB required.\\n`);
+  },
   onError: (error) => {
     const message = error instanceof Error ? error.stack ?? error.message : String(error);
     process.stderr.write(`[batch-worker] ${message}\\n`);
