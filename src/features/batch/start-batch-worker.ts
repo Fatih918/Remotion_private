@@ -1,3 +1,4 @@
+import { freemem, totalmem } from "node:os";
 import { EdgeTTSProvider } from "../voiceover/EdgeTTSProvider";
 import { WhisperSubtitleProvider } from "../subtitles/WhisperSubtitleProvider";
 import { OllamaTextGenerationProvider } from "../ollama/OllamaTextGenerationProvider";
@@ -24,6 +25,7 @@ const workspaceDirectory = requiredPath("BATCH_WORKSPACE_DIR", "out/batch-jobs")
 const workerId = process.env.BATCH_WORKER_ID?.trim() || undefined;
 const pollIntervalMs = Number(process.env.BATCH_POLL_INTERVAL_MS ?? 1_000);
 const leaseMs = Number(process.env.BATCH_LEASE_MS ?? 60_000);
+const minAvailableMemoryMb = Number(process.env.BATCH_MIN_AVAILABLE_MEMORY_MB ?? 1_536);
 
 if (!Number.isSafeInteger(pollIntervalMs) || pollIntervalMs < 50) {
   throw new Error("BATCH_POLL_INTERVAL_MS must be an integer >= 50.");
@@ -76,7 +78,7 @@ const worker = new BatchWorker({
   },
 });
 
-let shuttingDown = false;
+process.stdout.write(`[batch-worker] System memory: ${Math.round(totalmem() / (1024 * 1024))} MB total; admission threshold: ${minAvailableMemoryMb} MB free.\\n`);\n\nlet shuttingDown = false;
 const shutdown = () => {
   if (shuttingDown) return;
   shuttingDown = true;
