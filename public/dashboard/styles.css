@@ -19,3 +19,5 @@
 .asset-import-notice{margin-bottom:12px}
 .asset-card .row-action{margin-top:12px}
 @media(max-width:700px){.inbox-row{align-items:flex-start;flex-direction:column}.asset-import-form{padding:13px}}
+
+.asset-thumbnail{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:7px;margin-bottom:12px;background:#0b0e14}
