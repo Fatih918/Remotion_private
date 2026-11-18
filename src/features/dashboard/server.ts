@@ -333,6 +333,11 @@ export function createProductionDashboardServer(options: ProductionDashboardOpti
           sendError(response, 404, "Asset thumbnail not found.");
           return;
         }
+        const thumbnailRootStat = await lstat(thumbnailRoot);
+        if (!thumbnailRootStat.isDirectory() || thumbnailRootStat.isSymbolicLink()) {
+          sendError(response, 404, "Configured thumbnail directory is missing or unsafe.");
+          return;
+        }
         const thumbnailDirectory = await realpath(thumbnailRoot);
         const thumbnailFile = path.resolve(thumbnailDirectory, asset.thumbnailPath);
         const relativeThumbnail = path.relative(thumbnailDirectory, thumbnailFile);
