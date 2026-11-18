@@ -39,6 +39,16 @@ async function createMarketingJob(event) {
   };
   const callToAction = String(values.get("callToAction") ?? "").trim();
   if (callToAction) brief.callToAction = callToAction;
+  const assetRequirements = {};
+  const assetKind = String(values.get("assetKind") ?? "image");
+  const assetOrientation = String(values.get("assetOrientation") ?? "portrait");
+  const licensePolicy = String(values.get("assetLicense") ?? "verified-only");
+  for (const scene of ["hook", "problem", "solution", "benefits", "callToAction"]) {
+    const category = String(values.get(scene + "Category") ?? "").trim();
+    if (!category) continue;
+    const requiredTags = String(values.get(scene + "Tags") ?? "").split(",").map((tag) => tag.trim()).filter(Boolean);
+    assetRequirements[scene] = { kind: assetKind, category, requiredTags, orientation: assetOrientation, licensePolicy };
+  }
   const message = $("create-job-message");
   const button = $("create-job-submit");
   button.disabled = true;
@@ -49,7 +59,11 @@ async function createMarketingJob(event) {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         type: "marketing-video",
-        payload: { brief, presetId: String(values.get("presetId") ?? "") },
+        payload: {
+          brief,
+          presetId: String(values.get("presetId") ?? ""),
+          ...(Object.keys(assetRequirements).length ? { assetRequirements } : {}),
+        },
       }),
     });
     message.textContent = `Job ${result.job.id} queued successfully.`;

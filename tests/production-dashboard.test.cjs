@@ -102,6 +102,9 @@ test("lists supported presets and creates validated marketing-video jobs", async
         type: "marketing-video",
         payload: {
           presetId: "marketing-vertical",
+          assetRequirements: {
+            hook: { kind: "image", category: "product", requiredTags: ["hero"] },
+          },
           brief: {
             brandName: "Example Brand",
             productName: "Example Product",
@@ -119,6 +122,7 @@ test("lists supported presets and creates validated marketing-video jobs", async
     assert.equal(result.job.type, "marketing-video");
     assert.equal(result.job.status, "queued");
     assert.equal(result.job.payload.presetId, "marketing-vertical");
+    assert.equal(result.job.payload.assetRequirements.hook.category, "product");
     assert.equal(queue.count("queued"), 1);
   });
 });

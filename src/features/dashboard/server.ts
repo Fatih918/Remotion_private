@@ -14,11 +14,28 @@ export type ProductionDashboardOptions = {
   presets: FileTemplatePresetRepository;
 };
 
+const assetRequirementSchema = z.object({
+  kind: z.enum(["image", "video"]),
+  category: z.string().min(1).max(64),
+  requiredTags: z.array(z.string().min(1).max(40)).max(20).default([]),
+  orientation: z.enum(["landscape", "portrait", "square", "any"]).default("portrait"),
+  licensePolicy: z.enum(["verified-only", "allow-unknown"]).default("verified-only"),
+}).strict();
+
+const assetRequirementsSchema = z.object({
+  hook: assetRequirementSchema.optional(),
+  problem: assetRequirementSchema.optional(),
+  solution: assetRequirementSchema.optional(),
+  benefits: assetRequirementSchema.optional(),
+  callToAction: assetRequirementSchema.optional(),
+}).strict();
+
 const createMarketingJobSchema = z.object({
   type: z.literal("marketing-video"),
   payload: z.object({
     brief: marketingBriefSchema,
     presetId: z.string().min(2).max(64).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
+    assetRequirements: assetRequirementsSchema.optional(),
   }).strict(),
   maxAttempts: z.number().int().min(1).max(5).optional(),
 }).strict();

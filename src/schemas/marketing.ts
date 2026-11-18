@@ -22,6 +22,20 @@ const voiceoverFilesSchema = z.object({
   callToAction: z.string().min(1),
 });
 
+const visualAssetSchema = z.object({
+  src: z.string().min(1),
+  kind: z.enum(["image", "video"]),
+  assetId: z.string().uuid(),
+});
+
+const sceneVisualsSchema = z.object({
+  hook: visualAssetSchema.optional(),
+  problem: visualAssetSchema.optional(),
+  solution: visualAssetSchema.optional(),
+  benefits: visualAssetSchema.optional(),
+  callToAction: visualAssetSchema.optional(),
+}).strict();
+
 const voiceoverDurationsSchema = z.object({
   hook: z.number().int().positive(),
   problem: z.number().int().positive(),
@@ -43,6 +57,7 @@ export const marketingVideoSchema = z.object({
   backgroundColor: z.string().regex(/^#[0-9A-Fa-f]{6}$/),
   textColor: z.string().regex(/^#[0-9A-Fa-f]{6}$/),
   voiceover: voiceoverFilesSchema.optional(),
+  visuals: sceneVisualsSchema.optional(),
   subtitles: subtitleTracksSchema.optional(),
   voiceoverDurationsInFrames: voiceoverDurationsSchema.optional(),
 });

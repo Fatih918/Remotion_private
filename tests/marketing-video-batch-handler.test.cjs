@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
 const os = require("node:os");
 const path = require("node:path");
-const { randomUUID } = require("node:crypto");
+const { randomUUID, createHash } = require("node:crypto");
 const { createMarketingVideoBatchHandler } = require("../.test-build/features/batch/MarketingVideoBatchHandler.js");
 
 function createPreset(overrides = {}) {
@@ -165,4 +165,128 @@ test("marketing batch handler recovers a verified output without regenerating me
   assert.equal(result.id, jobId);
   assert.equal(generationCalled, false);
   assert.ok(context.calls.some(([name, progress]) => name === "progress" && progress === 100));
+});
+
+
+test("marketing batch handler selects verified catalog assets and stages scene visuals", async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "marketing-assets-"));
+  const assetRoot = path.join(root, "asset-library");
+  const publicDirectory = path.join(root, "public");
+  const workspaceDirectory = path.join(root, "jobs");
+  const assetIds = [randomUUID(), randomUUID(), randomUUID()];
+  const tags = ["hero", "pain", "demo"];
+  const records = [];
+  await fs.mkdir(path.join(assetRoot, "image"), { recursive: true });
+  for (let index = 0; index < assetIds.length; index += 1) {
+    const content = Buffer.from("mock-image-" + index);
+    const storagePath = "image/" + assetIds[index] + ".png";
+    await fs.writeFile(path.join(assetRoot, storagePath), content);
+    records.push({
+      id: assetIds[index],
+      kind: "image",
+      fileName: assetIds[index] + ".png",
+      storagePath,
+      mimeType: "image/png",
+      fileSizeBytes: content.length,
+      checksumSha256: createHash("sha256").update(content).digest("hex"),
+      category: "marketing",
+      tags: [tags[index]],
+      state: "available",
+      source: { type: "uploaded" },
+      license: { status: "verified", name: "Owned media" },
+      media: { width: 1080, height: 1920 },
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    });
+  }
+  const context = createContext({
+    brief,
+    presetId: "vertical-marketing",
+    assetRequirements: {
+      hook: { kind: "image", category: "marketing", requiredTags: ["hero"] },
+      problem: { kind: "image", category: "marketing", requiredTags: ["pain"] },
+      solution: { kind: "image", category: "marketing", requiredTags: ["demo"] },
+    },
+  });
+  const handler = createMarketingVideoBatchHandler({
+    publicDirectory,
+    workspaceDirectory,
+    assetRoot,
+    assetCatalog: {
+      search: async (filters) => {
+        const items = records.filter((asset) =>
+          (!filters.kind || asset.kind === filters.kind) &&
+          (!filters.category || asset.category === filters.category) &&
+          (!filters.licenseStatus || asset.license.status === filters.licenseStatus),
+        );
+        return { items, total: items.length, limit: 500, offset: 0 };
+      },
+      getById: async (id) => records.find((asset) => asset.id === id) ?? null,
+    },
+    textProvider: {
+      generateText: async () => JSON.stringify({
+        hook: "A better way to work.",
+        problem: "Manual work takes too much time.",
+        solution: "Use a simpler workflow.",
+        benefits: ["Save time"],
+        callToAction: "Start today.",
+      }),
+    },
+    voiceoverProvider: {
+      synthesize: async ({ outputPath }) => {
+        await fs.mkdir(path.dirname(outputPath), { recursive: true });
+        await fs.writeFile(outputPath, Buffer.from("mock-audio"));
+      },
+    },
+    subtitleProvider: { transcribeMany: async (paths) => paths.map(() => []) },
+    presets: { getById: async () => createPreset() },
+    renderVideo: async (request) => {
+      await fs.mkdir(path.dirname(request.outputPath), { recursive: true });
+      await fs.writeFile(request.outputPath, Buffer.from([0, 0, 0, 8, 0x66, 0x74, 0x79, 0x70, 0x6d, 0x70, 0x34, 0x32]));
+    },
+    qualityCheck: async () => ({
+      status: "passed",
+      filePath: "mock.mp4",
+      fileSizeBytes: 12,
+      checkedAt: new Date().toISOString(),
+      checks: [],
+    }),
+    outputManager: { register: async (input) => ({ id: "asset-output", ...input }) },
+  });
+
+  try {
+    await handler(context);
+    const propsPath = path.join(workspaceDirectory, context.job.id, "composition-props.json");
+    const props = JSON.parse(await fs.readFile(propsPath, "utf8"));
+    assert.equal(props.visuals.hook.assetId, assetIds[0]);
+    assert.equal(props.visuals.problem.assetId, assetIds[1]);
+    assert.equal(props.visuals.solution.assetId, assetIds[2]);
+    for (const visual of Object.values(props.visuals)) {
+      const stagedPath = path.join(publicDirectory, ...visual.src.split("/"));
+      assert.equal((await fs.stat(stagedPath)).isFile(), true);
+    }
+  } finally {
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});
+
+test("marketing batch handler rejects missing or unverified scene assets before script generation", async () => {
+  let generationCalled = false;
+  const handler = createMarketingVideoBatchHandler({
+    assetRoot: process.cwd(),
+    assetCatalog: { search: async () => ({ items: [], total: 0, limit: 500, offset: 0 }), getById: async () => null },
+    textProvider: { generateText: async () => { generationCalled = true; return "{}"; } },
+    voiceoverProvider: { synthesize: async () => undefined },
+    subtitleProvider: { transcribeMany: async () => [] },
+    presets: { getById: async () => createPreset() },
+    renderVideo: async () => undefined,
+    outputManager: { register: async () => ({}) },
+  });
+  const context = createContext({
+    brief,
+    presetId: "vertical-marketing",
+    assetRequirements: { hook: { kind: "image", category: "missing" } },
+  });
+  await assert.rejects(handler(context), /No eligible image asset matched scene "hook"/);
+  assert.equal(generationCalled, false);
 });

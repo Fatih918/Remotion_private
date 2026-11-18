@@ -2,6 +2,7 @@ import { EdgeTTSProvider } from "../voiceover/EdgeTTSProvider";
 import { WhisperSubtitleProvider } from "../subtitles/WhisperSubtitleProvider";
 import { OllamaTextGenerationProvider } from "../ollama/OllamaTextGenerationProvider";
 import { ProductionOutputManager } from "../outputs/ProductionOutputManager";
+import { FileAssetCatalogRepository } from "../assets/FileAssetCatalogRepository";
 import { FileTemplatePresetRepository } from "../templates/FileTemplatePresetRepository";
 import { createMarketingVideoBatchHandler } from "./MarketingVideoBatchHandler";
 import { RemotionCliRenderer } from "./RemotionCliRenderer";
@@ -16,6 +17,8 @@ function requiredPath(name: string, fallback: string): string {
 const queuePath = requiredPath("BATCH_QUEUE_DB", "data/batch-jobs.sqlite");
 const presetDirectory = requiredPath("TEMPLATE_PRESET_DIR", "data/templates");
 const outputDirectory = requiredPath("PRODUCTION_OUTPUT_DIR", "data/outputs");
+const assetCatalogDirectory = requiredPath("ASSET_CATALOG_DIR", "data/assets/catalog");
+const assetRoot = requiredPath("ASSET_ROOT", "data/assets/library");
 const publicDirectory = requiredPath("PUBLIC_DIR", "public");
 const workspaceDirectory = requiredPath("BATCH_WORKSPACE_DIR", "out/batch-jobs");
 const workerId = process.env.BATCH_WORKER_ID?.trim() || undefined;
@@ -32,6 +35,7 @@ if (!Number.isSafeInteger(leaseMs) || leaseMs < 1_000) {
 const queue = new SqliteBatchJobQueue(queuePath, { maxConcurrent: 1 });
 const presets = new FileTemplatePresetRepository(presetDirectory);
 const outputManager = new ProductionOutputManager(outputDirectory);
+const assetCatalog = new FileAssetCatalogRepository(assetCatalogDirectory);
 const renderer = new RemotionCliRenderer({
   projectRoot: process.cwd(),
   entryFile: process.env.REMOTION_ENTRY_FILE ?? "src/index.ts",
@@ -53,6 +57,8 @@ const marketingVideoHandler = createMarketingVideoBatchHandler({
   }),
   presets,
   outputManager,
+  assetCatalog,
+  assetRoot,
   renderVideo: (request) => renderer.render(request),
   publicDirectory,
   workspaceDirectory,
