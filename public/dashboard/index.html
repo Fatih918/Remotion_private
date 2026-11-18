@@ -48,6 +48,25 @@
               <label>Language<input name="language" value="Indonesian" maxlength="40" required /></label>
               <label>Call to action <small>Optional</small><input name="callToAction" maxlength="120" placeholder="Learn more today" /></label>
               <label class="wide">Template preset<select id="job-preset" name="presetId" required><option value="">Loading compatible presets…</option></select></label>
+              <div class="wide">
+                <strong>Optional scene visuals</strong>
+                <p class="muted">Choose image or footage assets by catalog category. Only available assets with verified licenses are selected by default.</p>
+                <div class="form-grid">
+                  <label>Media type<select name="assetKind"><option value="image">Images</option><option value="video">Footage</option></select></label>
+                  <label>Orientation<select name="assetOrientation"><option value="portrait">Portrait</option><option value="landscape">Landscape</option><option value="square">Square</option><option value="any">Any</option></select></label>
+                  <label>License policy<select name="assetLicense"><option value="verified-only">Verified only</option><option value="allow-unknown">Allow unknown</option></select></label>
+                  <label>Hook category<input name="hookCategory" placeholder="e.g. product" /></label>
+                  <label>Hook tags <small>Comma-separated</small><input name="hookTags" placeholder="product, hero" /></label>
+                  <label>Problem category<input name="problemCategory" placeholder="e.g. problem" /></label>
+                  <label>Problem tags <small>Comma-separated</small><input name="problemTags" placeholder="pain-point, workflow" /></label>
+                  <label>Solution category<input name="solutionCategory" placeholder="e.g. solution" /></label>
+                  <label>Solution tags <small>Comma-separated</small><input name="solutionTags" placeholder="app, demo" /></label>
+                  <label>Benefits category<input name="benefitsCategory" placeholder="e.g. lifestyle" /></label>
+                  <label>Benefits tags <small>Comma-separated</small><input name="benefitsTags" placeholder="benefit, result" /></label>
+                  <label>Call-to-action category<input name="callToActionCategory" placeholder="e.g. brand" /></label>
+                  <label>Call-to-action tags <small>Comma-separated</small><input name="callToActionTags" placeholder="logo, end-card" /></label>
+                </div>
+              </div>
             </div>
             <div class="form-actions"><p id="create-job-message" class="muted" role="status">The worker must be running to process this job.</p><button id="create-job-submit" class="button primary" type="submit">Queue video job</button></div>
           </form>
