@@ -51,9 +51,8 @@
               <label>Template preset<select id="job-preset" name="presetId" required><option value="">Loading compatible presets…</option></select></label>
               <label>TTS engine<select name="ttsProvider">
                 <option value="edge">Edge TTS · Online</option>
-                <option value="coqui">Coqui TTS · Local</option>
                 <option value="pocket">Pocket TTS · Local</option>
-              </select><small>Coqui and Pocket require their local Python environments and voice references to be configured on the worker.</small></label>
+              </select><small>Pocket requires its local Python environment, model configuration, and reference audio to be configured on the worker.</small></label>
               <div class="wide">
                 <strong>Optional scene visuals</strong>
                 <p class="muted">Choose image or footage assets by catalog category. Only available assets with verified licenses are selected by default.</p>
