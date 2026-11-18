@@ -10,7 +10,7 @@ import { marketingBriefSchema, type MarketingBriefInput } from "../../schemas/ma
 import { marketingVideoSchema } from "../../schemas/marketing";
 import { generateMarketingScript } from "../script/generateMarketingScript";
 import type { TextGenerationProvider } from "../script/contracts";
-import type { TextToSpeechProvider } from "../voiceover/contracts";
+import type { TextToSpeechProvider, TTSProviderId } from "../voiceover/contracts";
 import type { SubtitleCue } from "../subtitles/contracts";
 import type { TemplatePreset } from "../templates/schema";
 import { templatePresetSchema } from "../templates/schema";
@@ -39,6 +39,7 @@ const batchPayloadSchema = z.object({
   brief: marketingBriefSchema,
   presetId: templatePresetSchema.shape.id,
   assetRequirements: assetRequirementsSchema.optional(),
+  ttsProvider: z.enum(["edge", "coqui", "pocket"]).default("edge"),
 }).strict();
 
 type BatchPayload = {
@@ -80,6 +81,7 @@ export type MarketingVideoRenderRequest = {
 export type MarketingVideoBatchDependencies = {
   textProvider: TextGenerationProvider;
   voiceoverProvider: TextToSpeechProvider;
+  voiceoverProviders?: Partial<Record<TTSProviderId, TextToSpeechProvider>>;
   subtitleProvider: SubtitleProvider;
   presets: PresetReader;
   outputManager: OutputWriter;
@@ -246,6 +248,14 @@ export function createMarketingVideoBatchHandler(
     const script = await generateMarketingScript(payload.brief, dependencies.textProvider);
     assertNotAborted(context);
 
+    const selectedTTSProvider = payload.ttsProvider === "edge"
+      ? dependencies.voiceoverProviders?.edge ?? dependencies.voiceoverProvider
+      : dependencies.voiceoverProviders?.[payload.ttsProvider];
+    if (!selectedTTSProvider) {
+      throw new Error(`TTS provider "${payload.ttsProvider}" is not configured on this worker.`);
+    }
+    const audioExtension = selectedTTSProvider.fileExtension ?? ".mp3";
+
     const narration: Record<Scene, string> = {
       hook: script.hook,
       problem: script.problem,
@@ -258,14 +268,14 @@ export function createMarketingVideoBatchHandler(
 
     for (const scene of SCENES) {
       assertNotAborted(context);
-      const audioPath = path.join(audioDirectory, `${scene}.mp3`);
-      await dependencies.voiceoverProvider.synthesize({
+      const audioPath = path.join(audioDirectory, `${scene}${audioExtension}`);
+      await selectedTTSProvider.synthesize({
         text: narration[scene],
         outputPath: audioPath,
       });
       voiceover[scene] = path.relative(publicDirectory, audioPath).split(path.sep).join("/");
       audioPaths.push(audioPath);
-      context.log("info", `Generated Edge TTS audio for scene "${scene}".`);
+      context.log("info", `Generated ${payload.ttsProvider} TTS audio for scene "${scene}".`);
     }
 
     assertNotAborted(context);
