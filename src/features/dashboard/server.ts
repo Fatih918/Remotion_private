@@ -267,7 +267,7 @@ export function createProductionDashboardServer(options: ProductionDashboardOpti
         return;
       }
 
-      const batchMatch = pathname.match(/^\\/api\\/batches\\/([0-9a-f-]{36})$/i);
+      const batchMatch = pathname.match(/^\/api\/batches\/([0-9a-f-]{36})$/i);
       if (request.method === "GET" && batchMatch) {
         const batch = queue.getBatchById(batchMatch[1]);
         if (!batch) { sendError(response, 404, "Batch not found."); return; }
