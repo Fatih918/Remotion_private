@@ -20,14 +20,14 @@ type WhisperSubtitleProviderOptions = {
   pythonExecutable?: string;
   model?: string;
   scriptPath?: string;
-  runCommand?: (command: string, args: string[]) => Promise<string>;
+  runCommand?: (command: string, args: string[], signal?: AbortSignal) => Promise<string>;
 };
 
 export class WhisperSubtitleProvider {
   private readonly pythonExecutable: string;
   private readonly model: string;
   private readonly scriptPath: string;
-  private readonly runCommand: (command: string, args: string[]) => Promise<string>;
+  private readonly runCommand: (command: string, args: string[], signal?: AbortSignal) => Promise<string>;
 
   constructor(options: WhisperSubtitleProviderOptions = {}) {
     this.pythonExecutable = options.pythonExecutable ?? process.env.PYTHON ?? "python";
@@ -35,21 +35,23 @@ export class WhisperSubtitleProvider {
     this.scriptPath = resolve(options.scriptPath ?? "scripts/transcribe_audio.py");
     this.runCommand =
       options.runCommand ??
-      (async (command, args) => {
+      (async (command, args, signal) => {
         const result = await executeFile(command, args, {
           maxBuffer: 10 * 1024 * 1024,
           windowsHide: true,
+          ...(signal ? { signal } : {}),
         });
         return result.stdout;
       });
   }
 
-  async transcribe(audioPath: string): Promise<SubtitleCue[]> {
-    const [result] = await this.transcribeMany([audioPath]);
+  async transcribe(audioPath: string, signal?: AbortSignal): Promise<SubtitleCue[]> {
+    const [result] = await this.transcribeMany([audioPath], signal);
     return result;
   }
 
-  async transcribeMany(audioPaths: string[]): Promise<SubtitleCue[][]> {
+  async transcribeMany(audioPaths: string[], signal?: AbortSignal): Promise<SubtitleCue[][]> {
+    signal?.throwIfAborted();
     if (audioPaths.length === 0) {
       throw new Error("Whisper requires at least one audio path.");
     }
@@ -63,8 +65,9 @@ export class WhisperSubtitleProvider {
       ...audioPaths.map((audioPath) => resolve(audioPath)),
       "--model",
       this.model,
-    ]);
+    ], signal);
 
+    signal?.throwIfAborted();
     let parsed: unknown;
     try {
       parsed = JSON.parse(output);

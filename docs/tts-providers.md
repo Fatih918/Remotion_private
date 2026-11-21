@@ -37,4 +37,6 @@ Use only recordings of your own voice or voices for which you have explicit perm
 - Coqui and Pocket reference recordings are configured per worker through environment variables; the dashboard does not upload or manage voice profiles yet.
 - The worker must be restarted after changing environment variables.
 - Provider availability is validated when the job runs, not when it is queued.
+- Pocket and Coqui Python processes can be terminated when a job is cancelled. Whisper transcription is also abortable.
+- Edge TTS observes cancellation before and after synthesis, but an in-flight online request cannot be interrupted through the current node-edge-tts API.
 - Edge TTS remains available as the online option.

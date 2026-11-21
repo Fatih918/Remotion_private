@@ -34,7 +34,7 @@ The preset must target `MarketingVideo`, use 720x1280 at 30 FPS, and keep render
 7. Run video QC and reject failed reports.
 8. Register the output and its QC status with ProductionOutputManager.
 
-The handler checks cancellation between stages and voice-over scenes. The renderer receives the AbortSignal and must terminate its child process when aborted. The Edge TTS and Whisper provider interfaces currently do not accept AbortSignal, so cancellation during an in-flight provider call is cooperative and takes effect after that call returns.
+The handler passes the worker AbortSignal to each TTS synthesis call, Whisper transcription, and the renderer. Local Python TTS uses Node child-process cancellation to terminate the running Python process; Whisper uses the AbortSignal-aware execFile API to stop its Python process. Edge TTS checks cancellation before and after synthesis, but node-edge-tts does not expose an AbortSignal-aware request API, so an in-flight online synthesis cannot be guaranteed to stop immediately. The handler checks cancellation between scenes and stages, preventing later work from starting after cancellation.
 
 ## Deliberate boundaries
 

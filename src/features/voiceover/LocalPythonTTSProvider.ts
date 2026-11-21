@@ -29,6 +29,7 @@ export class LocalPythonTTSProvider implements TextToSpeechProvider {
   }
 
   async synthesize(request: TextToSpeechRequest): Promise<void> {
+    request.signal?.throwIfAborted();
     const text = request.text.trim();
     if (!text) throw new Error("Voice-over text must not be empty.");
     if (!request.outputPath.trim()) throw new Error("Voice-over output path must not be empty.");
@@ -38,6 +39,7 @@ export class LocalPythonTTSProvider implements TextToSpeechProvider {
 
     const outputPath = resolve(request.outputPath);
     await mkdir(dirname(outputPath), { recursive: true });
+    request.signal?.throwIfAborted();
     const args = [
       resolve(this.options.scriptPath),
       "--backend", this.options.backend,
@@ -55,6 +57,7 @@ export class LocalPythonTTSProvider implements TextToSpeechProvider {
         windowsHide: true,
         shell: false,
         stdio: ["ignore", "pipe", "pipe"],
+        ...(request.signal ? { signal: request.signal } : {}),
       });
       let stdout = "";
       let stderr = "";
@@ -74,9 +77,15 @@ export class LocalPythonTTSProvider implements TextToSpeechProvider {
       child.stderr.setEncoding("utf8");
       child.stdout.on("data", (chunk: string) => { stdout = (stdout + chunk).slice(-8_000); });
       child.stderr.on("data", (chunk: string) => { stderr = (stderr + chunk).slice(-8_000); });
-      child.once("error", (error) => finish(new Error(`Could not start ${this.options.backend} TTS Python process: ${error.message}`)));
+      child.once("error", (error) => {
+        finish(request.signal?.aborted
+          ? new Error(`${this.options.backend} TTS was cancelled.`)
+          : new Error(`Could not start ${this.options.backend} TTS Python process: ${error.message}`));
+      });
       child.once("close", (code) => {
-        if (code !== 0) {
+        if (request.signal?.aborted) {
+          finish(new Error(`${this.options.backend} TTS was cancelled.`));
+        } else if (code !== 0) {
           finish(new Error(`${this.options.backend} TTS failed (exit ${code}). ${stderr.trim() || stdout.trim()}`));
         } else {
           finish();
@@ -84,6 +93,7 @@ export class LocalPythonTTSProvider implements TextToSpeechProvider {
       });
     });
 
+    request.signal?.throwIfAborted();
     const outputStats = await stat(outputPath);
     if (!outputStats.isFile() || outputStats.size === 0) {
       throw new Error(`${this.options.backend} TTS output is empty or invalid: ${outputPath}`);

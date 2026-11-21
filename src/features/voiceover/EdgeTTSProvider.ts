@@ -36,6 +36,7 @@ export class EdgeTTSProvider implements TextToSpeechProvider {
   }
 
   async synthesize(request: TextToSpeechRequest): Promise<void> {
+    request.signal?.throwIfAborted();
     const text = request.text.trim();
 
     if (!text) {
@@ -48,7 +49,11 @@ export class EdgeTTSProvider implements TextToSpeechProvider {
 
     const outputPath = resolve(request.outputPath);
     await mkdir(dirname(outputPath), { recursive: true });
+    request.signal?.throwIfAborted();
     await this.client.ttsPromise(text, outputPath);
+    // node-edge-tts does not expose an AbortSignal-aware request API. Cancellation
+    // is observed immediately after the in-flight online synthesis returns.
+    request.signal?.throwIfAborted();
 
     const outputStats = await stat(outputPath);
 

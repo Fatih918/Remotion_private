@@ -50,7 +50,7 @@ type BatchPayload = {
 };
 
 type SubtitleProvider = {
-  transcribeMany(audioPaths: string[]): Promise<SubtitleCue[][]>;
+  transcribeMany(audioPaths: string[], signal?: AbortSignal): Promise<SubtitleCue[][]>;
 };
 
 type PresetReader = {
@@ -273,6 +273,7 @@ export function createMarketingVideoBatchHandler(
       await selectedTTSProvider.synthesize({
         text: narration[scene],
         outputPath: audioPath,
+        signal: context.signal,
       });
       voiceover[scene] = path.relative(publicDirectory, audioPath).split(path.sep).join("/");
       audioPaths.push(audioPath);
@@ -281,7 +282,7 @@ export function createMarketingVideoBatchHandler(
 
     assertNotAborted(context);
     context.reportProgress(35, "Transcribing voice-over with Whisper.");
-    const subtitleResults = await dependencies.subtitleProvider.transcribeMany(audioPaths);
+    const subtitleResults = await dependencies.subtitleProvider.transcribeMany(audioPaths, context.signal);
     if (subtitleResults.length !== SCENES.length) {
       throw new Error("Subtitle provider returned an unexpected number of scene results.");
     }

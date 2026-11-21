@@ -5,6 +5,7 @@ const { tmpdir } = require("node:os");
 const { join } = require("node:path");
 
 const { EdgeTTSProvider } = require("../.test-build/features/voiceover/EdgeTTSProvider.js");
+const { LocalPythonTTSProvider } = require("../.test-build/features/voiceover/LocalPythonTTSProvider.js");
 
 test("uses the configured Indonesian Edge voice and writes an MP3", async () => {
   const directory = await mkdtemp(join(tmpdir(), "remotion-edge-tts-"));
@@ -111,4 +112,54 @@ test("surfaces Edge TTS failures", async () => {
     }),
     /Edge TTS connection failed/i,
   );
+});
+
+
+test("rejects an already-aborted Edge TTS request before starting synthesis", async () => {
+  let synthesisCalled = false;
+  const controller = new AbortController();
+  controller.abort();
+  const provider = new EdgeTTSProvider({
+    ttsFactory: () => ({
+      ttsPromise: async () => { synthesisCalled = true; },
+    }),
+  });
+
+  await assert.rejects(
+    provider.synthesize({
+      text: "Narasi valid.",
+      outputPath: "out/cancelled.mp3",
+      signal: controller.signal,
+    }),
+    /abort/i,
+  );
+  assert.equal(synthesisCalled, false);
+});
+
+test("terminates a running local Python TTS process when its signal is aborted", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "remotion-local-tts-cancel-"));
+  const scriptPath = join(directory, "slow-child.js");
+  const controller = new AbortController();
+
+  try {
+    await writeFile(scriptPath, "setTimeout(() => {}, 30000);\n", "utf8");
+    const provider = new LocalPythonTTSProvider({
+      backend: "pocket",
+      pythonExecutable: process.execPath,
+      scriptPath,
+      referenceAudio: join(directory, "reference.wav"),
+      timeoutMs: 30_000,
+    });
+    const synthesis = provider.synthesize({
+      text: "Narasi yang akan dibatalkan.",
+      outputPath: join(directory, "cancelled.wav"),
+      signal: controller.signal,
+    });
+
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    controller.abort();
+    await assert.rejects(synthesis, /cancelled/i);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
 });
