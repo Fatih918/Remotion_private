@@ -1,12 +1,18 @@
 import type { ProductionPreflightReport } from "../dashboard/ProductionPreflight";
 import type { TTSProviderId } from "../voiceover/contracts";
 
-const REQUIRED_WORKER_CHECKS = ["ffmpeg", "ffprobe", "remotion", "ollama", "whisper"] as const;
+const REQUIRED_WORKER_CHECKS = [
+  { id: "ffmpeg", label: "FFmpeg" },
+  { id: "ffprobe", label: "FFprobe" },
+  { id: "remotion", label: "Remotion runtime" },
+  { id: "ollama", label: "Ollama" },
+  { id: "whisper", label: "Whisper" },
+] as const;
 
 export function assertProductionPreflightReady(report: ProductionPreflightReport): void {
-  const blocked = REQUIRED_WORKER_CHECKS.flatMap((id) => {
+  const blocked = REQUIRED_WORKER_CHECKS.flatMap(({ id, label }) => {
     const item = report.checks.find((candidate) => candidate.id === id);
-    if (!item) return [{ label: id, message: "Required preflight check is missing." }];
+    if (!item) return [{ label, message: "Required preflight check is missing." }];
     return item.status === "blocked" ? [{ label: item.label, message: item.message }] : [];
   });
 
@@ -40,6 +46,6 @@ export function assertTTSProviderReady(
   }
 
   if (item.status !== "ready") {
-    throw new Error(`TTS provider "pocket" is not ready: ${item.message}`);
+    throw new Error(`${item.label} is not ready: ${item.message}`);
   }
 }
