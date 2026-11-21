@@ -14,6 +14,8 @@ import { RemotionCliRenderer } from "./RemotionCliRenderer";
 import { BatchWorker } from "./BatchWorker";
 import { SqliteBatchJobQueue } from "./SqliteBatchJobQueue";
 import { FileWorkerHeartbeatStore, type WorkerHeartbeatStatus } from "./WorkerHeartbeatStore";
+import { runProductionPreflight } from "../dashboard/ProductionPreflight";
+import { assertProductionPreflightReady } from "./WorkerPreflightGate";
 
 function requiredPath(name: string, fallback: string): string {
   const value = process.env[name]?.trim() || fallback;
@@ -174,6 +176,13 @@ process.once("SIGTERM", shutdown);
 void (async () => {
   let heartbeatTimer: NodeJS.Timeout | undefined;
   try {
+    process.stdout.write("[batch-worker] Running production preflight before accepting jobs...\\n");
+    const preflight = await runProductionPreflight({ projectRoot: process.cwd() });
+    for (const item of preflight.checks) {
+      process.stdout.write(`[preflight] ${item.status.toUpperCase()} ${item.label}: ${item.message}\\n`);
+    }
+    assertProductionPreflightReady(preflight);
+    process.stdout.write("[batch-worker] Production preflight passed; worker is accepting jobs.\\n");
     await writeHeartbeat("running");
     heartbeatTimer = setInterval(() => {
       void writeHeartbeat(shuttingDown ? "stopping" : "running").catch((error: unknown) => {
