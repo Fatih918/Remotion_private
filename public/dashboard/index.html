@@ -93,6 +93,11 @@
             <div class="form-actions"><p id="bulk-job-message" class="muted" role="status">Bulk requests accept 1–50 briefs. Invalid input creates zero jobs.</p><button id="bulk-job-submit" class="button primary" type="button">Queue bulk jobs</button></div>
           </div>
         </section>
+        <section id="batches" class="section">
+          <div class="section-heading"><div><p class="eyebrow">BULK PRODUCTION</p><h2>Batch reports</h2></div><button id="batches-refresh" class="button secondary" type="button">Reload</button></div>
+          <div class="table-wrap"><table><thead><tr><th>Batch</th><th>Status</th><th>Progress</th><th>Completed</th><th>Queued</th><th>Processing</th><th>Failed</th><th></th></tr></thead><tbody id="batches-body"><tr><td colspan="8" class="empty">Loading batches…</td></tr></tbody></table></div>
+          <div id="batch-detail" class="detail-panel hidden"><div class="detail-header"><div><p class="eyebrow">BATCH REPORT</p><h3 id="batch-detail-title">Batch details</h3></div><button id="close-batch-detail" class="icon-button" aria-label="Close batch details">×</button></div><div id="batch-detail-meta" class="detail-meta"></div><div class="table-wrap"><table><thead><tr><th>Job</th><th>Status</th><th>Progress</th><th>Attempts</th><th>Error</th></tr></thead><tbody id="batch-jobs-body"></tbody></table></div></div>
+        </section>
         <section id="jobs" class="section">
           <div class="section-heading"><div><p class="eyebrow">BATCH ENGINE</p><h2>Job queue</h2></div>
             <div class="toolbar"><select id="job-status" aria-label="Filter jobs"><option value="">All statuses</option><option>queued</option><option>processing</option><option>completed</option><option>failed</option><option>cancelled</option></select><button id="jobs-refresh" class="button secondary">Reload</button></div>
