@@ -15,7 +15,7 @@ import type { ProductionOutputManager } from "../outputs/ProductionOutputManager
 import { marketingBriefSchema } from "../../schemas/marketing-brief";
 import { z } from "zod";
 import { freemem, totalmem } from "node:os";
-import { FileWorkerHeartbeatStore } from "../batch/WorkerHeartbeatStore";
+import { FileWorkerHeartbeatStore, type WorkerHeartbeat } from "../batch/WorkerHeartbeatStore";
 
 const MAX_REQUEST_BYTES = 64 * 1024;
 const MAX_BULK_REQUEST_BYTES = 512 * 1024;
@@ -206,7 +206,7 @@ export function createProductionDashboardServer(options: ProductionDashboardOpti
       }
 
       if (request.method === "GET" && pathname === "/api/system/status") {
-        let heartbeat = null;
+        let heartbeat: WorkerHeartbeat | null = null;
         let heartbeatError: string | null = null;
         try {
           heartbeat = await heartbeatStore.read();
