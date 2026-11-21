@@ -49,6 +49,8 @@ test("marketing batch handler runs script, voice-over, subtitles, render, QC and
   const workspaceDirectory = path.join(root, "jobs");
   const context = createContext({ brief, presetId: "vertical-marketing" });
   const calls = [];
+  const receivedTtsSignals = [];
+  let receivedSubtitleSignal;
   const handler = createMarketingVideoBatchHandler({
     publicDirectory,
     workspaceDirectory,
@@ -62,14 +64,16 @@ test("marketing batch handler runs script, voice-over, subtitles, render, QC and
       }),
     },
     voiceoverProvider: {
-      synthesize: async ({ outputPath }) => {
+      synthesize: async ({ outputPath, signal }) => {
+        receivedTtsSignals.push(signal);
         await fs.mkdir(path.dirname(outputPath), { recursive: true });
         await fs.writeFile(outputPath, Buffer.from("mock-audio"));
         calls.push(["voice", outputPath]);
       },
     },
     subtitleProvider: {
-      transcribeMany: async (audioPaths) => {
+      transcribeMany: async (audioPaths, signal) => {
+        receivedSubtitleSignal = signal;
         calls.push(["transcribe", audioPaths.length]);
         return audioPaths.map(() => []);
       },
@@ -98,6 +102,9 @@ test("marketing batch handler runs script, voice-over, subtitles, render, QC and
   try {
     const result = await handler(context);
     assert.equal(result.id, "output-1");
+    assert.equal(receivedTtsSignals.length, 5);
+    assert.ok(receivedTtsSignals.every((signal) => signal === context.signal));
+    assert.equal(receivedSubtitleSignal, context.signal);
     assert.equal(calls.filter(([name]) => name === "voice").length, 5);
     assert.deepEqual(calls.find(([name]) => name === "transcribe"), ["transcribe", 5]);
     assert.ok(calls.some(([name]) => name === "render"));
