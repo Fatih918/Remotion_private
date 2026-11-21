@@ -102,3 +102,33 @@ test("rejects a result count that differs from the input count", async () => {
     /result count does not match/i,
   );
 });
+
+
+test("forwards the job AbortSignal to the Whisper process runner", async () => {
+  const controller = new AbortController();
+  let receivedSignal;
+  const provider = new WhisperSubtitleProvider({
+    runCommand: async (_command, _args, signal) => {
+      receivedSignal = signal;
+      return JSON.stringify({ results: [{ segments: [] }] });
+    },
+  });
+
+  await provider.transcribeMany(["voice.mp3"], controller.signal);
+  assert.equal(receivedSignal, controller.signal);
+});
+
+test("does not start Whisper when the job is already aborted", async () => {
+  const controller = new AbortController();
+  controller.abort();
+  let invoked = false;
+  const provider = new WhisperSubtitleProvider({
+    runCommand: async () => {
+      invoked = true;
+      return JSON.stringify({ results: [] });
+    },
+  });
+
+  await assert.rejects(provider.transcribeMany(["voice.mp3"], controller.signal), /abort/i);
+  assert.equal(invoked, false);
+});
