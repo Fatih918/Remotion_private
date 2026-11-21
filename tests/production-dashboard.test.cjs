@@ -394,6 +394,7 @@ test("submits multiple marketing jobs atomically through the bulk endpoint", asy
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
+        runAt: new Date(Date.now() + 5 * 60_000).toISOString(),
         jobs: [
           { type: "marketing-video", payload: { brief, presetId: "marketing-vertical", ttsProvider: "edge" } },
           { type: "marketing-video", payload: { brief: { ...brief, productName: "Second Product" }, presetId: "marketing-vertical", ttsProvider: "pocket" } },
@@ -403,10 +404,35 @@ test("submits multiple marketing jobs atomically through the bulk endpoint", asy
     assert.equal(response.status, 201);
     const result = await response.json();
     assert.equal(result.count, 2);
+    assert.ok(result.items.every((job) => Date.parse(job.nextRunAt) > Date.now()));
     assert.equal(result.items.length, 2);
     assert.equal(queue.count("queued"), 2);
     assert.equal(result.items[0].payload.ttsProvider, "edge");
     assert.equal(result.items[1].payload.ttsProvider, "pocket");
+  });
+});
+
+test("bulk endpoint rejects a scheduled time in the past without enqueuing jobs", async () => {
+  await withDashboard(async ({ queue, baseUrl }) => {
+    const brief = {
+      brandName: "Example Brand",
+      productName: "Example Product",
+      productDescription: "A useful product for daily work.",
+      targetAudience: "Indonesian students",
+      keyFeatures: ["Fast"],
+      tone: "friendly",
+      objective: "awareness",
+    };
+    const response = await fetch(`${baseUrl}/api/jobs/bulk`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        runAt: new Date(Date.now() - 60_000).toISOString(),
+        jobs: [{ type: "marketing-video", payload: { brief, presetId: "marketing-vertical" } }],
+      }),
+    });
+    assert.equal(response.status, 400);
+    assert.equal(queue.count(), 0);
   });
 });
 
