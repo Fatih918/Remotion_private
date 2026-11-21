@@ -339,3 +339,24 @@ test("serves only catalog-linked asset thumbnails", async () => {
     assert.equal(await response.text(), "thumbnail");
   });
 });
+
+
+test("exposes manual retry for failed jobs and rejects non-failed jobs", async () => {
+  await withDashboard(async ({ queue, baseUrl }) => {
+    const failed = queue.enqueue({ type: "marketing-video", payload: {}, maxAttempts: 1 });
+    queue.claimNext("worker-1");
+    queue.fail(failed.id, "worker-1", new Error("temporary codec failure"));
+
+    const retried = await fetch(`${baseUrl}/api/jobs/${failed.id}/retry`, { method: "POST" });
+    assert.equal(retried.status, 200);
+    const result = await retried.json();
+    assert.equal(result.job.status, "queued");
+    assert.equal(result.job.attempts, 0);
+
+    const conflict = await fetch(`${baseUrl}/api/jobs/${failed.id}/retry`, { method: "POST" });
+    assert.equal(conflict.status, 409);
+
+    const missing = await fetch(`${baseUrl}/api/jobs/00000000-0000-4000-8000-000000000000/retry`, { method: "POST" });
+    assert.equal(missing.status, 404);
+  });
+});
