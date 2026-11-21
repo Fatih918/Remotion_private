@@ -76,6 +76,14 @@ export type ListBatchJobsOptions = {
 };
 
 export type CancelBatchJobResult = "cancelled" | "requested" | "not-found" | "already-finished";
+export type CancelBatchGroupResult = {
+  batchId: string;
+  totalJobs: number;
+  cancelled: number;
+  requested: number;
+  alreadyRequested: number;
+  alreadyFinished: number;
+};
 
 const DEFAULT_MAX_ATTEMPTS = 3;
 const DEFAULT_LEASE_MS = 60_000;
@@ -279,6 +287,60 @@ export class SqliteBatchJobQueue {
   }
 
   getBatchJobs(batchId:string):BatchJob[]{return this.database.prepare("SELECT * FROM batch_jobs WHERE batch_id = ? ORDER BY created_at,id").all(batchId).map(parseJob);}
+
+  cancelBatch(batchId: string): CancelBatchGroupResult | null {
+    const group = this.database.prepare("SELECT id, total_jobs FROM batch_groups WHERE id = ?").get(batchId);
+    if (!group) return null;
+
+    const now = new Date().toISOString();
+    this.database.exec("BEGIN IMMEDIATE;");
+    try {
+      const jobs = this.database.prepare(
+        "SELECT id, status, cancel_requested FROM batch_jobs WHERE batch_id = ? ORDER BY created_at, id",
+      ).all(batchId);
+
+      const queued = this.database.prepare(`
+        UPDATE batch_jobs
+        SET status = 'cancelled', completed_at = ?, updated_at = ?
+        WHERE batch_id = ? AND status = 'queued'
+      `).run(now, now, batchId).changes;
+      const processing = this.database.prepare(`
+        UPDATE batch_jobs
+        SET cancel_requested = 1, updated_at = ?
+        WHERE batch_id = ? AND status = 'processing' AND cancel_requested = 0
+      `).run(now, batchId).changes;
+
+      for (const job of jobs) {
+        const id = asString(job.id, "batch.job.id");
+        const status = asString(job.status, "batch.job.status");
+        const cancelRequested = asNumber(job.cancel_requested, "batch.job.cancel_requested") === 1;
+        if (status === "queued") this.addLog(id, "warn", "Job cancelled as part of batch cancellation.");
+        else if (status === "processing" && !cancelRequested) {
+          this.addLog(id, "warn", "Batch cancellation requested; worker must stop cooperatively.");
+        }
+      }
+
+      this.database.exec("COMMIT;");
+      const alreadyRequested = jobs.filter((job) =>
+        job.status === "processing" && asNumber(job.cancel_requested, "batch.job.cancel_requested") === 1,
+      ).length;
+      const alreadyFinished = jobs.filter((job) =>
+        ["completed", "failed", "cancelled"].includes(asString(job.status, "batch.job.status")),
+      ).length;
+
+      return {
+        batchId,
+        totalJobs: asNumber(group.total_jobs, "batch.total_jobs"),
+        cancelled: queued,
+        requested: processing,
+        alreadyRequested,
+        alreadyFinished,
+      };
+    } catch (error) {
+      this.database.exec("ROLLBACK;");
+      throw error;
+    }
+  }
 
   getById(id: string): BatchJob | null {
     const row = this.database.prepare("SELECT * FROM batch_jobs WHERE id = ?").get(id);
