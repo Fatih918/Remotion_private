@@ -116,13 +116,25 @@ async function loadJobDetail(id) {
   ];
   $("detail-meta").innerHTML = fields.map(([label,value]) => `<div class="meta-item"><span>${esc(label)}</span><strong>${esc(value)}</strong></div>`).join("");
   $("job-logs").textContent = logResponse.items.map((log) => `[${formatDate(log.createdAt)}] [${log.level.toUpperCase()}] ${log.message}`).join("\n") || "No logs recorded.";
-  $("detail-actions").innerHTML = ["queued","processing"].includes(job.status)
-    ? '<button id="cancel-job" class="button secondary">Cancel job</button>' : "";
+  $("detail-actions").innerHTML = [
+    ["queued","processing"].includes(job.status) ? '<button id="cancel-job" class="button secondary">Cancel job</button>' : "",
+    job.status === "failed" ? '<button id="retry-job" class="button primary">Retry failed job</button>' : "",
+  ].join("");
   if ($("cancel-job")) $("cancel-job").addEventListener("click", async () => {
     if (!confirm("Cancel this job? Active workers must cooperate with cancellation.")) return;
     await api(`/api/jobs/${encodeURIComponent(id)}/cancel`, { method:"POST" });
     await refreshAll();
     await loadJobDetail(id);
+  });
+  if ($("retry-job")) $("retry-job").addEventListener("click", async () => {
+    if (!confirm("Retry this failed job? Its attempt counter will reset and it will return to the queue.")) return;
+    try {
+      await api(`/api/jobs/${encodeURIComponent(id)}/retry`, { method:"POST" });
+      await refreshAll();
+      await loadJobDetail(id);
+    } catch (error) {
+      $("job-logs").textContent += `\\nRetry failed: ${error.message}`;
+    }
   });
   $("job-detail").classList.remove("hidden");
   $("job-detail").scrollIntoView({ behavior:"smooth", block:"nearest" });
