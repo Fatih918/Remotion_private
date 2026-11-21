@@ -35,6 +35,16 @@ async function withDashboard(callback) {
     queue, assets, presets, outputs, assetInboxDirectory, assetRoot, thumbnailRoot,
     workerStatusFile,
     storagePaths: [{ label: "Test volume", path: directory }],
+    preflight: {
+      runCommand: async (command) => {
+        if (command === "ffmpeg" || command === "ffprobe") return "version";
+        return JSON.stringify({ faster_whisper: true, whisper: false, pocket_tts: true, scipy: true, numpy: true });
+      },
+      fetch: async () => ({ ok: true, status: 200, json: async () => ({ models: [{ name: "qwen3:1.7b" }] }) }),
+      fileExists: async () => true,
+      pocketConfig: "pocket/config.json",
+      pocketReferenceAudio: "voice/reference.wav",
+    },
   });
   await new Promise((resolve, reject) => {
     server.once("error", reject);
@@ -516,5 +526,19 @@ test("marks an old worker heartbeat as stale and reports malformed heartbeat dat
     const invalidData = await invalid.json();
     assert.equal(invalidData.worker.status, "unavailable");
     assert.match(invalidData.worker.error, /invalid JSON/);
+  });
+});
+
+
+test("exposes on-demand production preflight diagnostics through the dashboard API", async () => {
+  await withDashboard(async ({ baseUrl }) => {
+    const response = await fetch(`${baseUrl}/api/system/preflight`);
+    assert.equal(response.status, 200);
+    const report = await response.json();
+    assert.equal(report.status, "ready-with-warnings");
+    assert.equal(report.checks.find((item) => item.id === "ollama").status, "ready");
+    assert.equal(report.checks.find((item) => item.id === "whisper").status, "ready");
+    assert.equal(report.checks.find((item) => item.id === "pocket-tts").status, "ready");
+    assert.equal(report.checks.find((item) => item.id === "edge-tts").status, "warning");
   });
 });
