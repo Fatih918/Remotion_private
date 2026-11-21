@@ -185,7 +185,7 @@ export class SqliteBatchJobQueue {
   }
 
   enqueue(input: EnqueueBatchJobInput): BatchJob {
-    return this.enqueueMany([input])[0];
+    return this.enqueueMany([input])[0]!;
   }
 
   enqueueMany(inputs: EnqueueBatchJobInput[]): BatchJob[] {
