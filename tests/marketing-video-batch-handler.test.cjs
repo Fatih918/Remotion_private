@@ -354,3 +354,77 @@ test("marketing batch handler dispatches the requested local TTS provider and us
     await fs.rm(root, { recursive: true, force: true });
   }
 });
+
+test("marketing batch handler checks selected TTS readiness before script generation", async () => {
+  let generationCalled = false;
+  let ttsCalled = false;
+  const context = createContext({ brief, presetId: "vertical-marketing", ttsProvider: "pocket" });
+  const handler = createMarketingVideoBatchHandler({
+    textProvider: {
+      generateText: async () => { generationCalled = true; return "{}"; },
+    },
+    voiceoverProvider: {
+      synthesize: async () => { ttsCalled = true; },
+    },
+    voiceoverProviders: {
+      pocket: { fileExtension: ".wav", synthesize: async () => { ttsCalled = true; } },
+    },
+    assertTTSProviderReady: (providerId) => {
+      assert.equal(providerId, "pocket");
+      throw new Error('TTS provider "pocket" is not ready: Set POCKET_TTS_CONFIG and POCKET_TTS_REFERENCE_AUDIO.');
+    },
+    subtitleProvider: { transcribeMany: async () => [] },
+    presets: { getById: async () => createPreset() },
+    renderVideo: async () => undefined,
+    outputManager: { register: async () => ({}) },
+  });
+
+  await assert.rejects(handler(context), /TTS provider "pocket" is not ready/);
+  assert.equal(generationCalled, false);
+  assert.equal(ttsCalled, false);
+});
+
+test("marketing batch handler continues when Edge TTS preflight reports an online warning", async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "marketing-edge-preflight-"));
+  let edgeCalls = 0;
+  const context = createContext({ brief, presetId: "vertical-marketing", ttsProvider: "edge" });
+  const handler = createMarketingVideoBatchHandler({
+    publicDirectory: path.join(root, "public"),
+    workspaceDirectory: path.join(root, "jobs"),
+    textProvider: {
+      generateText: async () => JSON.stringify({
+        hook: "Hook.", problem: "Problem.", solution: "Solution.",
+        benefits: ["Benefit."], callToAction: "CTA.",
+      }),
+    },
+    voiceoverProvider: {
+      synthesize: async ({ outputPath }) => {
+        edgeCalls += 1;
+        await fs.mkdir(path.dirname(outputPath), { recursive: true });
+        await fs.writeFile(outputPath, Buffer.from("mock-audio"));
+      },
+    },
+    assertTTSProviderReady: (providerId) => {
+      assert.equal(providerId, "edge");
+      // The Edge preflight warning means online reachability was not probed; it is not a blocker.
+    },
+    subtitleProvider: { transcribeMany: async (paths) => paths.map(() => []) },
+    presets: { getById: async () => createPreset() },
+    renderVideo: async (request) => {
+      await fs.mkdir(path.dirname(request.outputPath), { recursive: true });
+      await fs.writeFile(request.outputPath, Buffer.from([0, 0, 0, 8, 0x66, 0x74, 0x79, 0x70, 0x6d, 0x70, 0x34, 0x32]));
+    },
+    qualityCheck: async () => ({
+      status: "passed", filePath: "mock.mp4", fileSizeBytes: 12,
+      checkedAt: new Date().toISOString(), checks: [],
+    }),
+    outputManager: { register: async (input) => ({ id: "edge-output", ...input }) },
+  });
+
+  try {
+    await handler(context);
+    assert.equal(edgeCalls, 5);
+  } finally {
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});
