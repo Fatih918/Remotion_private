@@ -13,6 +13,7 @@ import {
   MarketingVideo,
 } from "./compositions/MarketingVideo";
 import type { MarketingVideoProps } from "./schemas/marketing";
+import { EARTH_STOPS_ROTATING_DURATION, EARTH_STOPS_ROTATING_FPS, EarthStopsRotating } from "./compositions/EarthStopsRotating";
 
 const VOICEOVER_FPS = 30;
 
@@ -99,6 +100,14 @@ export const RemotionRoot: React.FC = () => {
           backgroundColor: "#111827",
           textColor: "#FFFFFF",
         }}
+      />
+      <Composition
+        id="EarthStopsRotating"
+        component={EarthStopsRotating}
+        durationInFrames={EARTH_STOPS_ROTATING_DURATION}
+        fps={EARTH_STOPS_ROTATING_FPS}
+        width={720}
+        height={1280}
       />
       <Folder name="Elements">
         <Composition
