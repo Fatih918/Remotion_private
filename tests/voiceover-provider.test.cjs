@@ -142,7 +142,7 @@ test("terminates a running local Python TTS process when its signal is aborted",
   const controller = new AbortController();
 
   try {
-    await writeFile(scriptPath, "setTimeout(() => {}, 30000);\\n", "utf8");
+    await writeFile(scriptPath, "setTimeout(() => {}, 30000);\n", "utf8");
     const provider = new LocalPythonTTSProvider({
       backend: "pocket",
       pythonExecutable: process.execPath,
