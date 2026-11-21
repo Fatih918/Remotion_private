@@ -8,6 +8,7 @@ const { FileAssetCatalogRepository } = require("../.test-build/features/assets/F
 const { FileTemplatePresetRepository } = require("../.test-build/features/templates/FileTemplatePresetRepository.js");
 const { ProductionOutputManager } = require("../.test-build/features/outputs/ProductionOutputManager.js");
 const { createProductionDashboardServer } = require("../.test-build/features/dashboard/server.js");
+const { FileWorkerHeartbeatStore } = require("../.test-build/features/batch/WorkerHeartbeatStore.js");
 
 async function withDashboard(callback) {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), "remotion-dashboard-"));
@@ -18,6 +19,7 @@ async function withDashboard(callback) {
   const assetInboxDirectory = path.join(directory, "inbox");
   const assetRoot = path.join(directory, "library");
   const thumbnailRoot = path.join(directory, "thumbnails");
+  const workerStatusFile = path.join(directory, "worker-status.json");
   await fs.mkdir(assetInboxDirectory, { recursive: true });
   await presets.create({
     id: "marketing-vertical",
@@ -29,7 +31,11 @@ async function withDashboard(callback) {
     createdAt: "2026-11-18T00:00:00.000Z",
     updatedAt: "2026-11-18T00:00:00.000Z",
   });
-  const server = createProductionDashboardServer({ queue, assets, presets, outputs, assetInboxDirectory, assetRoot, thumbnailRoot });
+  const server = createProductionDashboardServer({
+    queue, assets, presets, outputs, assetInboxDirectory, assetRoot, thumbnailRoot,
+    workerStatusFile,
+    storagePaths: [{ label: "Test volume", path: directory }],
+  });
   await new Promise((resolve, reject) => {
     server.once("error", reject);
     server.listen(0, "127.0.0.1", resolve);
@@ -37,7 +43,7 @@ async function withDashboard(callback) {
   const address = server.address();
   const baseUrl = `http://127.0.0.1:${address.port}`;
   try {
-    await callback({ queue, assets, presets, outputs, baseUrl, assetInboxDirectory, assetRoot, thumbnailRoot });
+    await callback({ queue, assets, presets, outputs, baseUrl, assetInboxDirectory, assetRoot, thumbnailRoot, workerStatusFile });
   } finally {
     await new Promise((resolve) => server.close(resolve));
     queue.close();
@@ -442,5 +448,73 @@ test("bulk endpoint enforces its 50-job limit", async () => {
     });
     assert.equal(response.status, 400);
     assert.equal(queue.count(), 0);
+  });
+});
+
+test("reports worker availability, active jobs, memory, and storage telemetry", async () => {
+  await withDashboard(async ({ queue, baseUrl, workerStatusFile }) => {
+    const idle = await fetch(`${baseUrl}/api/system/status`);
+    assert.equal(idle.status, 200);
+    const idleData = await idle.json();
+    assert.equal(idleData.worker.status, "not-running");
+    assert.equal(idleData.activeJobs.length, 0);
+    assert.ok(idleData.systemMemory.totalBytes > 0);
+    assert.equal(idleData.storage[0].label, "Test volume");
+    assert.equal(idleData.storage[0].status, "ok");
+    assert.ok(idleData.storage[0].availableBytes > 0);
+
+    const job = queue.enqueue({ type: "marketing-video", payload: {} });
+    queue.claimNext("worker-monitor-1");
+    const store = new FileWorkerHeartbeatStore(workerStatusFile);
+    await store.write({
+      workerId: "worker-monitor-1",
+      processId: process.pid,
+      status: "running",
+      startedAt: new Date(Date.now() - 60_000).toISOString(),
+      lastHeartbeatAt: new Date().toISOString(),
+      memory: {
+        rssBytes: 128 * 1024 * 1024,
+        heapUsedBytes: 48 * 1024 * 1024,
+        systemFreeBytes: 2 * 1024 * 1024 * 1024,
+        systemTotalBytes: 8 * 1024 * 1024 * 1024,
+      },
+    });
+
+    const response = await fetch(`${baseUrl}/api/system/status`);
+    assert.equal(response.status, 200);
+    const data = await response.json();
+    assert.equal(data.worker.status, "running");
+    assert.equal(data.worker.heartbeat.workerId, "worker-monitor-1");
+    assert.equal(data.activeJobs.length, 1);
+    assert.equal(data.activeJobs[0].id, job.id);
+    assert.equal(data.activeJobs[0].workerId, "worker-monitor-1");
+    assert.equal(data.worker.heartbeat.memory.rssBytes, 128 * 1024 * 1024);
+  });
+});
+
+test("marks an old worker heartbeat as stale and reports malformed heartbeat data", async () => {
+  await withDashboard(async ({ baseUrl, workerStatusFile }) => {
+    const store = new FileWorkerHeartbeatStore(workerStatusFile);
+    await store.write({
+      workerId: "worker-old",
+      processId: process.pid,
+      status: "running",
+      startedAt: new Date(Date.now() - 120_000).toISOString(),
+      lastHeartbeatAt: new Date(Date.now() - 60_000).toISOString(),
+      memory: {
+        rssBytes: 1,
+        heapUsedBytes: 1,
+        systemFreeBytes: 1,
+        systemTotalBytes: 2,
+      },
+    });
+    const stale = await fetch(`${baseUrl}/api/system/status`);
+    assert.equal((await stale.json()).worker.status, "stale");
+
+    await fs.writeFile(workerStatusFile, "{broken");
+    const invalid = await fetch(`${baseUrl}/api/system/status`);
+    const invalidData = await invalid.json();
+    assert.equal(invalidData.worker.status, "unavailable");
+    assert.match(invalidData.worker.error, /invalid JSON/);
   });
 });

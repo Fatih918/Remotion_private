@@ -1,4 +1,5 @@
 import { freemem, totalmem } from "node:os";
+import { memoryUsage, pid } from "node:process";
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { EdgeTTSProvider } from "../voiceover/EdgeTTSProvider";
@@ -12,6 +13,7 @@ import { createMarketingVideoBatchHandler } from "./MarketingVideoBatchHandler";
 import { RemotionCliRenderer } from "./RemotionCliRenderer";
 import { BatchWorker } from "./BatchWorker";
 import { SqliteBatchJobQueue } from "./SqliteBatchJobQueue";
+import { FileWorkerHeartbeatStore, type WorkerHeartbeatStatus } from "./WorkerHeartbeatStore";
 
 function requiredPath(name: string, fallback: string): string {
   const value = process.env[name]?.trim() || fallback;
@@ -25,6 +27,7 @@ const assetCatalogDirectory = requiredPath("ASSET_CATALOG_DIR", "data/assets/cat
 const assetRoot = requiredPath("ASSET_ROOT", "data/assets/library");
 const publicDirectory = requiredPath("PUBLIC_DIR", "public");
 const workspaceDirectory = requiredPath("BATCH_WORKSPACE_DIR", "out/batch-jobs");
+const heartbeatPath = requiredPath("BATCH_WORKER_STATUS_FILE", "data/worker-status.json");
 const workerId = process.env.BATCH_WORKER_ID?.trim() || undefined;
 const pollIntervalMs = Number(process.env.BATCH_POLL_INTERVAL_MS ?? 1_000);
 const leaseMs = Number(process.env.BATCH_LEASE_MS ?? 60_000);
@@ -128,25 +131,67 @@ const worker = new BatchWorker({
   },
 });
 
+const heartbeatStore = new FileWorkerHeartbeatStore(heartbeatPath);
+const startedAt = new Date().toISOString();
+let heartbeatWrite = Promise.resolve();
+
+function writeHeartbeat(status: WorkerHeartbeatStatus): Promise<void> {
+  const usage = memoryUsage();
+  const snapshot = {
+    workerId: worker.id,
+    processId: pid,
+    status,
+    startedAt,
+    lastHeartbeatAt: new Date().toISOString(),
+    memory: {
+      rssBytes: usage.rss,
+      heapUsedBytes: usage.heapUsed,
+      systemFreeBytes: freemem(),
+      systemTotalBytes: totalmem(),
+    },
+  };
+  heartbeatWrite = heartbeatWrite.catch(() => undefined).then(() => heartbeatStore.write(snapshot));
+  return heartbeatWrite;
+}
+
 process.stdout.write(`[batch-worker] System memory: ${Math.round(totalmem() / (1024 * 1024))} MB total; admission threshold: ${minAvailableMemoryMb} MB free.\n`);
 process.stdout.write(`[batch-worker] Disk admission threshold: ${minAvailableDiskMb} MB free on: ${diskProbePaths.join(", ")}.\n`);
+process.stdout.write(`[batch-worker] Heartbeat file: ${resolve(heartbeatPath)}.\n`);
 
 let shuttingDown = false;
 const shutdown = () => {
   if (shuttingDown) return;
   shuttingDown = true;
   process.stdout.write("[batch-worker] Shutdown requested; waiting for the active job to finish.\n");
+  void writeHeartbeat("stopping").catch((error: unknown) => {
+    process.stderr.write(`[batch-worker] Heartbeat write failed: ${error instanceof Error ? error.message : String(error)}\n`);
+  });
   worker.stop();
 };
 process.once("SIGINT", shutdown);
 process.once("SIGTERM", shutdown);
 
-worker.start()
-  .catch((error: unknown) => {
+void (async () => {
+  let heartbeatTimer: NodeJS.Timeout | undefined;
+  try {
+    await writeHeartbeat("running");
+    heartbeatTimer = setInterval(() => {
+      void writeHeartbeat(shuttingDown ? "stopping" : "running").catch((error: unknown) => {
+        process.stderr.write(`[batch-worker] Heartbeat write failed: ${error instanceof Error ? error.message : String(error)}\n`);
+      });
+    }, 5_000);
+    await worker.start();
+  } catch (error) {
     process.stderr.write(`[batch-worker] Fatal error: ${error instanceof Error ? error.stack ?? error.message : String(error)}\n`);
     process.exitCode = 1;
-  })
-  .finally(() => {
+  } finally {
+    if (heartbeatTimer) clearInterval(heartbeatTimer);
+    try {
+      await writeHeartbeat("stopped");
+    } catch (error) {
+      process.stderr.write(`[batch-worker] Could not write stopped heartbeat: ${error instanceof Error ? error.message : String(error)}\n`);
+    }
     queue.close();
     process.stdout.write("[batch-worker] Stopped.\n");
-  });
+  }
+})();

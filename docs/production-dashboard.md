@@ -100,3 +100,24 @@ Every bulk request creates a batch group and its child jobs in one SQLite transa
 - Jobs submitted individually remain ungrouped (`batchId: null`).
 
 The batch record and all child jobs are inserted atomically. A failed insert rolls back the complete group, preventing orphan batch records or ungrouped children.
+
+
+## System health and worker telemetry
+
+The **System health** panel reads `GET /api/system/status` and displays:
+
+- Worker heartbeat state: running, stopping, stopped, stale, not-running, or unavailable.
+- Worker ID, process ID, last heartbeat age, and process RSS/heap memory.
+- Current system free and total RAM.
+- Jobs currently in the processing state, including worker ID and lease expiry.
+- Available and total filesystem capacity for the workspace, output directory, voice-over directory, asset library, and queue database.
+
+The worker writes an atomic status snapshot to `data/worker-status.json` every five seconds. The dashboard considers a non-stopped heartbeat older than 20 seconds stale. A missing heartbeat means the worker has not published a status file; it does not prove why the worker is absent.
+
+Environment variable:
+
+- `BATCH_WORKER_STATUS_FILE`: shared worker heartbeat file path. Both worker and dashboard must use the same value. Defaults to `data/worker-status.json`.
+
+The dashboard computes filesystem capacity live using the nearest existing parent directory when a configured directory has not been created yet. Storage metrics are informational; disk admission is still enforced by the worker's `BATCH_MIN_FREE_DISK_MB` guard before it claims a job.
+
+The dashboard remains local-only and does not send telemetry to an external service. A heartbeat is a liveness signal, not a full process supervisor: it cannot diagnose a stalled native child process or guarantee that a running render is healthy.

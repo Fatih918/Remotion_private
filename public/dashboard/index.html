@@ -13,6 +13,7 @@
         <div class="brand"><span class="brand-mark">R</span><div><strong>REMOTION</strong><small>PRODUCTION</small></div></div>
         <nav aria-label="Main navigation">
           <a class="nav-link active" href="#overview">Overview</a>
+          <a class="nav-link" href="#system">System health</a>
           <a class="nav-link" href="#create-job">Create batch</a>
           <a class="nav-link" href="#jobs">Job queue</a>
           <a class="nav-link" href="#assets">Asset library</a>
@@ -34,6 +35,24 @@
             <article class="stat-card"><span>Failed</span><strong id="count-failed">—</strong><small>Needs review or retry</small></article>
           </div>
           <div class="notice"><strong>Execution:</strong> Jobs are processed only while the local batch worker is running (<code>npm run worker</code>).</div>
+        </section>
+        <section id="system" class="section">
+          <div class="section-heading"><div><p class="eyebrow">RUNTIME OBSERVABILITY</p><h2>System health</h2></div><span id="system-checked-at" class="muted">Waiting for telemetry</span></div>
+          <div class="system-grid">
+            <article class="stat-card"><span>Batch worker</span><strong id="worker-status">—</strong><small id="worker-meta">Waiting for heartbeat</small></article>
+            <article class="stat-card"><span>System memory</span><strong id="system-memory">—</strong><small id="system-memory-meta">Available RAM</small></article>
+            <article class="stat-card"><span>Worker process RAM</span><strong id="worker-memory">—</strong><small id="worker-memory-meta">Process resident memory</small></article>
+            <article class="stat-card"><span>Active jobs</span><strong id="active-job-count">—</strong><small>Currently marked processing</small></article>
+          </div>
+          <div class="system-subsection">
+            <div class="section-heading"><div><h3>Storage volumes</h3><p class="muted">Live filesystem capacity for the configured production directories.</p></div></div>
+            <div id="storage-grid" class="storage-grid"><div class="empty">Loading storage metrics…</div></div>
+          </div>
+          <div class="system-subsection">
+            <div class="section-heading"><div><h3>Active worker jobs</h3></div></div>
+            <div class="table-wrap"><table><thead><tr><th>Job</th><th>Type</th><th>Progress</th><th>Worker</th><th>Started</th><th>Lease expires</th></tr></thead><tbody id="active-jobs-body"><tr><td colspan="6" class="empty">No active jobs.</td></tr></tbody></table></div>
+          </div>
+          <p id="system-status-message" class="muted" role="status">Worker telemetry refreshes every 10 seconds. A stale heartbeat can indicate a crashed or unresponsive worker.</p>
         </section>
         <section id="create-job" class="section">
           <div class="section-heading"><div><p class="eyebrow">NEW PRODUCTION TASK</p><h2>Create marketing video</h2></div><span class="muted">One job per submission</span></div>

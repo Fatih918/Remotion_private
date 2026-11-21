@@ -1,6 +1,6 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { createReadStream } from "node:fs";
-import { lstat, mkdir, readFile, realpath } from "node:fs/promises";
+import { lstat, mkdir, readFile, realpath, stat, statfs } from "node:fs/promises";
 import path from "node:path";
 import { join, resolve } from "node:path";
 import type { SqliteBatchJobQueue, BatchJobStatus } from "../batch/SqliteBatchJobQueue";
@@ -14,6 +14,8 @@ import type { FileTemplatePresetRepository } from "../templates/FileTemplatePres
 import type { ProductionOutputManager } from "../outputs/ProductionOutputManager";
 import { marketingBriefSchema } from "../../schemas/marketing-brief";
 import { z } from "zod";
+import { freemem, totalmem } from "node:os";
+import { FileWorkerHeartbeatStore, type WorkerHeartbeat } from "../batch/WorkerHeartbeatStore";
 
 const MAX_REQUEST_BYTES = 64 * 1024;
 const MAX_BULK_REQUEST_BYTES = 512 * 1024;
@@ -27,6 +29,8 @@ export type ProductionDashboardOptions = {
   assetInboxDirectory?: string;
   assetRoot?: string;
   thumbnailRoot?: string;
+  workerStatusFile?: string;
+  storagePaths?: Array<{ label: string; path: string }>;
 };
 
 const assetRequirementSchema = z.object({
@@ -146,6 +150,22 @@ function readQueryInteger(value: string | null, fallback: number, maximum: numbe
   return parsed;
 }
 
+async function findExistingDirectory(candidate: string): Promise<string> {
+  let current = path.resolve(candidate);
+  while (true) {
+    try {
+      const details = await stat(current);
+      if (details.isDirectory()) return current;
+      current = path.dirname(current);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+      const parent = path.dirname(current);
+      if (parent === current) throw error;
+      current = parent;
+    }
+  }
+}
+
 async function serveStatic(pathname: string, response: ServerResponse): Promise<boolean> {
   const assetPath = pathname === "/" ? "/index.html" : pathname;
   const contentType = MIME_TYPES[assetPath];
@@ -172,6 +192,8 @@ export function createProductionDashboardServer(options: ProductionDashboardOpti
   const assetInboxDirectory = path.resolve(options.assetInboxDirectory ?? "data/assets/inbox");
   const assetRoot = path.resolve(options.assetRoot ?? "data/assets/library");
   const thumbnailRoot = path.resolve(options.thumbnailRoot ?? "public/asset-thumbnails");
+  const heartbeatStore = new FileWorkerHeartbeatStore(options.workerStatusFile ?? "data/worker-status.json");
+  const storagePaths = options.storagePaths ?? [];
 
   return createServer(async (request: IncomingMessage, response: ServerResponse) => {
     try {
@@ -180,6 +202,71 @@ export function createProductionDashboardServer(options: ProductionDashboardOpti
 
       if (request.method === "GET" && pathname === "/api/health") {
         sendJson(response, 200, { status: "ok", service: "remotion-production-dashboard" });
+        return;
+      }
+
+      if (request.method === "GET" && pathname === "/api/system/status") {
+        let heartbeat: WorkerHeartbeat | null = null;
+        let heartbeatError: string | null = null;
+        try {
+          heartbeat = await heartbeatStore.read();
+        } catch (error) {
+          heartbeatError = error instanceof Error ? error.message : "Worker heartbeat could not be read.";
+        }
+        const heartbeatAgeMs = heartbeat ? Math.max(0, Date.now() - Date.parse(heartbeat.lastHeartbeatAt)) : null;
+        const workerStatus = heartbeatError
+          ? "unavailable"
+          : !heartbeat
+            ? "not-running"
+            : heartbeat.status === "stopped"
+              ? "stopped"
+              : heartbeatAgeMs !== null && heartbeatAgeMs > 20_000
+                ? "stale"
+                : heartbeat.status;
+        const activeJobs = queue.list({ status: "processing", limit: 100 }).map((job) => ({
+          id: job.id,
+          type: job.type,
+          progress: job.progress,
+          workerId: job.workerId,
+          startedAt: job.startedAt,
+          leaseExpiresAt: job.leaseExpiresAt,
+        }));
+        const storage = await Promise.all(storagePaths.map(async ({ label, path: storagePath }) => {
+          try {
+            const checkedPath = await findExistingDirectory(storagePath);
+            const filesystem = await statfs(checkedPath);
+            const availableBytes = Number(filesystem.bavail) * Number(filesystem.bsize);
+            const totalBytes = Number(filesystem.blocks) * Number(filesystem.bsize);
+            if (!Number.isFinite(availableBytes) || !Number.isFinite(totalBytes)) {
+              throw new Error("Filesystem returned invalid capacity metrics.");
+            }
+            return { label, path: storagePath, availableBytes, totalBytes, status: "ok" };
+          } catch (error) {
+            return {
+              label,
+              path: storagePath,
+              availableBytes: null,
+              totalBytes: null,
+              status: "error",
+              error: error instanceof Error ? error.message : "Filesystem metrics unavailable.",
+            };
+          }
+        }));
+        sendJson(response, 200, {
+          checkedAt: new Date().toISOString(),
+          worker: {
+            status: workerStatus,
+            heartbeat,
+            heartbeatAgeMs,
+            error: heartbeatError,
+          },
+          systemMemory: {
+            freeBytes: freemem(),
+            totalBytes: totalmem(),
+          },
+          activeJobs,
+          storage,
+        });
         return;
       }
 
