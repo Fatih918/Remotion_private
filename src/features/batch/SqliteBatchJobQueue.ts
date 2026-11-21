@@ -33,6 +33,7 @@ export type BatchJobLogLevel = "debug" | "info" | "warn" | "error";
 
 export type BatchJob = {
   id: string;
+  batchId: string | null;
   type: string;
   payload: unknown;
   status: BatchJobStatus;
@@ -103,6 +104,7 @@ function parseJob(row: SqliteRow): BatchJob {
   }
   return {
     id: asString(row.id, "id"),
+    batchId: asNullableString(row.batch_id),
     type: asString(row.job_type, "job_type"),
     payload: JSON.parse(payloadJson) as unknown,
     status: status as BatchJobStatus,
