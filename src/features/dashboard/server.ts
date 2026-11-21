@@ -64,7 +64,12 @@ const createMarketingJobSchema = z.object({
 
 const createBulkMarketingJobsSchema = z.object({
   jobs: z.array(createMarketingJobSchema).min(1).max(MAX_BULK_JOBS),
-}).strict();
+  runAt: z.string().datetime().optional(),
+}).strict().superRefine((value, context) => {
+  if (value.runAt && Date.parse(value.runAt) <= Date.now()) {
+    context.addIssue({ code: "custom", path: ["runAt"], message: "Scheduled time must be in the future." });
+  }
+});
 
 const assetImportSchema = z.object({
   relativeSourcePath: z.string().min(1).max(512),
@@ -355,6 +360,7 @@ export function createProductionDashboardServer(options: ProductionDashboardOpti
           type: job.type,
           payload: job.payload,
           maxAttempts: job.maxAttempts,
+          ...(parsed.data.runAt ? { runAt: parsed.data.runAt } : {}),
         })));
         sendJson(response, 201, { batch: result.batch, items: result.jobs, count: result.jobs.length });
         return;
