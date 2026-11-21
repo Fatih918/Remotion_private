@@ -568,3 +568,34 @@ test("exposes on-demand production preflight diagnostics through the dashboard A
     assert.equal(report.checks.find((item) => item.id === "edge-tts").status, "warning");
   });
 });
+
+
+test("cancels a batch through the dashboard and reports cooperative active cancellation", async () => {
+  await withDashboard(async ({ queue, baseUrl }) => {
+    const { batch, jobs } = queue.enqueueBatch([
+      { type: "marketing-video", payload: { index: 1 } },
+      { type: "marketing-video", payload: { index: 2 } },
+    ]);
+    const active = queue.claimNext("dashboard-batch-worker");
+    assert.ok(active);
+
+    const response = await fetch(`${baseUrl}/api/batches/${batch.id}/cancel`, { method: "POST" });
+    assert.equal(response.status, 200);
+    const data = await response.json();
+    assert.deepEqual(data.result, {
+      batchId: batch.id,
+      totalJobs: 2,
+      cancelled: 1,
+      requested: 1,
+      alreadyRequested: 0,
+      alreadyFinished: 0,
+    });
+    assert.equal(data.batch.status, "processing");
+    assert.equal(data.items.find((job) => job.id === active.id).cancelRequested, true);
+    assert.equal(data.items.find((job) => job.id !== active.id).status, "cancelled");
+
+    const missing = await fetch(`${baseUrl}/api/batches/00000000-0000-4000-8000-000000000000/cancel`, { method: "POST" });
+    assert.equal(missing.status, 404);
+    assert.equal(jobs.length, 2);
+  });
+});
