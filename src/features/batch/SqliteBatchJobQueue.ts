@@ -358,6 +358,25 @@ export class SqliteBatchJobQueue {
     return this.getById(id)!;
   }
 
+  retryFailed(id: string): BatchJob | null {
+    const current = this.getById(id);
+    if (!current) return null;
+    if (current.status !== "failed") {
+      throw new Error("Only failed jobs can be manually retried.");
+    }
+    const now = new Date().toISOString();
+    const result = this.database.prepare(`
+      UPDATE batch_jobs
+      SET status = 'queued', progress = 0, attempts = 0, worker_id = NULL,
+          error = NULL, cancel_requested = 0, created_at = ?, updated_at = ?,
+          started_at = NULL, completed_at = NULL, next_run_at = ?, lease_expires_at = NULL
+      WHERE id = ? AND status = 'failed'
+    `).run(now, now, now, id);
+    if (result.changes !== 1) return null;
+    this.addLog(id, "warn", "Manual retry requested; attempt counter reset.");
+    return this.getById(id);
+  }
+
   cancel(id: string): CancelBatchJobResult {
     const job = this.getById(id);
     if (!job) return "not-found";
