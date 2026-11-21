@@ -268,3 +268,41 @@ test("manual retry preserves the original batch association", async () => {
     assert.equal(queue.getBatchById(batch.id).status, "queued");
   });
 });
+
+
+test("cancels queued jobs and requests cancellation for active jobs in a batch", async () => {
+  await withQueue(async (queue) => {
+    const { batch, jobs } = queue.enqueueBatch([
+      { type: "render", payload: { index: 1 } },
+      { type: "render", payload: { index: 2 } },
+      { type: "render", payload: { index: 3 } },
+    ]);
+    const claimed = queue.claimNext("worker-batch-cancel");
+    assert.ok(claimed);
+    assert.equal(claimed.batchId, batch.id);
+
+    const result = queue.cancelBatch(batch.id);
+    assert.deepEqual(result, {
+      batchId: batch.id,
+      totalJobs: 3,
+      cancelled: 2,
+      requested: 1,
+      alreadyRequested: 0,
+      alreadyFinished: 0,
+    });
+    assert.equal(queue.getById(claimed.id).status, "processing");
+    assert.equal(queue.isCancellationRequested(claimed.id, "worker-batch-cancel"), true);
+    assert.equal(jobs.filter((job) => queue.getById(job.id).status === "cancelled").length, 2);
+
+    const repeated = queue.cancelBatch(batch.id);
+    assert.deepEqual(repeated, {
+      batchId: batch.id,
+      totalJobs: 3,
+      cancelled: 0,
+      requested: 0,
+      alreadyRequested: 1,
+      alreadyFinished: 2,
+    });
+    assert.equal(queue.cancelBatch("00000000-0000-4000-8000-000000000000"), null);
+  });
+});
