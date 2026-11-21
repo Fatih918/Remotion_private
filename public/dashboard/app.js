@@ -232,7 +232,25 @@ async function loadBatchDetail(id) {
     ["Processing", batch.statusCounts.processing], ["Failed", batch.statusCounts.failed],
     ["Cancelled", batch.statusCounts.cancelled], ["Created", formatDate(batch.createdAt)],
   ];
-  $("batch-detail-meta").innerHTML = fields.map(([label,value]) => `<div class="meta-item"><span>${esc(label)}</span><strong>${esc(value)}</strong></div>`).join("");
+  const canCancel = data.items.some((job) => job.status === "queued" || (job.status === "processing" && !job.cancelRequested));
+  $("batch-detail-meta").innerHTML = fields.map(([label,value]) => `<div class="meta-item"><span>${esc(label)}</span><strong>${esc(value)}</strong></div>`).join("")
+    + (canCancel ? '<button id="cancel-batch" class="button secondary" type="button">Cancel remaining jobs</button>' : "");
+  $("batch-action-message").textContent = "";
+  if ($("cancel-batch")) $("cancel-batch").addEventListener("click", async () => {
+    if (!confirm("Cancel every queued job in this batch and request cancellation for active jobs? Completed and failed jobs will remain unchanged.")) return;
+    const button = $("cancel-batch");
+    button.disabled = true;
+    try {
+      const response = await api(`/api/batches/${encodeURIComponent(id)}/cancel`, { method: "POST" });
+      const result = response.result;
+      await refreshAll();
+      await loadBatchDetail(id);
+      $("batch-action-message").textContent = `Batch cancellation: ${result.cancelled} queued job(s) cancelled, ${result.requested} active cancellation request(s), ${result.alreadyRequested} already requested, ${result.alreadyFinished} already finished.`;
+    } catch (error) {
+      $("batch-action-message").textContent = `Batch cancellation failed: ${error.message}`;
+      button.disabled = false;
+    }
+  });
   $("batch-jobs-body").innerHTML = data.items.map((job) => `<tr>
     <td class="job-id">${esc(job.id.slice(0,8))}…</td>
     <td><span class="status ${esc(job.status)}">${esc(job.status)}</span></td>
