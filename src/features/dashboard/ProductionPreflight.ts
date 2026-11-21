@@ -90,7 +90,8 @@ export async function runProductionPreflight(
   checks.push(check("remotion", "Remotion runtime", entry && remotionPackage ? "ready" : "blocked",
     entry && remotionPackage ? "Composition entry and @remotion/cli package are present." : "Missing src/index.ts or @remotion/cli. Restore the project dependencies and entry file."));
 
-  const ollamaBaseUrl = (options.ollamaBaseUrl ?? process.env.OLLAMA_BASE_URL ?? "http://127.0.0.1:11434").replace(/\\/+$/, "");
+  let ollamaBaseUrl = options.ollamaBaseUrl ?? process.env.OLLAMA_BASE_URL ?? "http://127.0.0.1:11434";
+  while (ollamaBaseUrl.endsWith("/")) ollamaBaseUrl = ollamaBaseUrl.slice(0, -1);
   const ollamaModel = options.ollamaModel ?? process.env.OLLAMA_MODEL ?? "qwen3:1.7b";
   try {
     const response = await fetchImpl(`${ollamaBaseUrl}/api/tags`, { signal: AbortSignal.timeout(3_000) });
