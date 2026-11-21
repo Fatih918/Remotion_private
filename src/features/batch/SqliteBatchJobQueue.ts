@@ -185,25 +185,45 @@ export class SqliteBatchJobQueue {
   }
 
   enqueue(input: EnqueueBatchJobInput): BatchJob {
-    if (!input.type.trim()) throw new Error("Batch job type is required.");
-    const maxAttempts = input.maxAttempts ?? DEFAULT_MAX_ATTEMPTS;
-    if (!Number.isSafeInteger(maxAttempts) || maxAttempts < 1 || maxAttempts > 20) {
-      throw new Error("Batch job maxAttempts must be an integer between 1 and 20.");
+    return this.enqueueMany([input])[0]!;
+  }
+
+  enqueueMany(inputs: EnqueueBatchJobInput[]): BatchJob[] {
+    if (!Array.isArray(inputs) || inputs.length < 1 || inputs.length > 50) {
+      throw new Error("Batch enqueue must contain between 1 and 50 jobs.");
     }
-    const now = new Date().toISOString();
-    const runAt = input.runAt ?? now;
-    if (!Number.isFinite(Date.parse(runAt))) throw new Error("Batch job runAt must be a valid date.");
-    const payloadJson = JSON.stringify(input.payload);
-    if (payloadJson === undefined) throw new Error("Batch job payload must be JSON serializable.");
-    const id = randomUUID();
-    this.database.prepare(`
-      INSERT INTO batch_jobs (
-        id, job_type, payload_json, status, progress, attempts, max_attempts,
-        created_at, updated_at, next_run_at
-      ) VALUES (?, ?, ?, 'queued', 0, 0, ?, ?, ?, ?)
-    `).run(id, input.type.trim(), payloadJson, maxAttempts, now, now, new Date(runAt).toISOString());
-    this.addLog(id, "info", "Job queued.");
-    return this.getById(id)!;
+    const prepared = inputs.map((input) => {
+      if (!input.type.trim()) throw new Error("Batch job type is required.");
+      const maxAttempts = input.maxAttempts ?? DEFAULT_MAX_ATTEMPTS;
+      if (!Number.isSafeInteger(maxAttempts) || maxAttempts < 1 || maxAttempts > 20) {
+        throw new Error("Batch job maxAttempts must be an integer between 1 and 20.");
+      }
+      const now = new Date().toISOString();
+      const runAt = input.runAt ?? now;
+      if (!Number.isFinite(Date.parse(runAt))) throw new Error("Batch job runAt must be a valid date.");
+      const payloadJson = JSON.stringify(input.payload);
+      if (payloadJson === undefined) throw new Error("Batch job payload must be JSON serializable.");
+      return { id: randomUUID(), type: input.type.trim(), payloadJson, maxAttempts, now, runAt: new Date(runAt).toISOString() };
+    });
+
+    this.database.exec("BEGIN IMMEDIATE;");
+    try {
+      const insert = this.database.prepare(`
+        INSERT INTO batch_jobs (
+          id, job_type, payload_json, status, progress, attempts, max_attempts,
+          created_at, updated_at, next_run_at
+        ) VALUES (?, ?, ?, 'queued', 0, 0, ?, ?, ?, ?)
+      `);
+      for (const job of prepared) {
+        insert.run(job.id, job.type, job.payloadJson, job.maxAttempts, job.now, job.now, job.runAt);
+        this.addLog(job.id, "info", "Job queued.");
+      }
+      this.database.exec("COMMIT;");
+    } catch (error) {
+      this.database.exec("ROLLBACK;");
+      throw error;
+    }
+    return prepared.map(({ id }) => this.getById(id)!);
   }
 
   getById(id: string): BatchJob | null {

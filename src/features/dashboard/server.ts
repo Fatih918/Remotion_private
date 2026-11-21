@@ -15,6 +15,10 @@ import type { ProductionOutputManager } from "../outputs/ProductionOutputManager
 import { marketingBriefSchema } from "../../schemas/marketing-brief";
 import { z } from "zod";
 
+const MAX_REQUEST_BYTES = 64 * 1024;
+const MAX_BULK_REQUEST_BYTES = 512 * 1024;
+const MAX_BULK_JOBS = 50;
+
 export type ProductionDashboardOptions = {
   queue: SqliteBatchJobQueue;
   assets: FileAssetCatalogRepository;
@@ -52,6 +56,10 @@ const createMarketingJobSchema = z.object({
   maxAttempts: z.number().int().min(1).max(5).optional(),
 }).strict();
 
+const createBulkMarketingJobsSchema = z.object({
+  jobs: z.array(createMarketingJobSchema).min(1).max(MAX_BULK_JOBS),
+}).strict();
+
 const assetImportSchema = z.object({
   relativeSourcePath: z.string().min(1).max(512),
   category: z.string().min(1).max(64).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
@@ -66,15 +74,13 @@ const assetImportSchema = z.object({
   }
 });
 
-const MAX_REQUEST_BYTES = 64 * 1024;
-
-async function readJsonBody(request: IncomingMessage): Promise<unknown> {
+async function readJsonBody(request: IncomingMessage, maxBytes = MAX_REQUEST_BYTES): Promise<unknown> {
   const chunks: Buffer[] = [];
   let totalBytes = 0;
   for await (const chunk of request) {
     const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
     totalBytes += buffer.length;
-    if (totalBytes > MAX_REQUEST_BYTES) throw new Error("Request body exceeds the 64 KB limit.");
+    if (totalBytes > maxBytes) throw new Error(`Request body exceeds the ${Math.floor(maxBytes / 1024)} KB limit.`);
     chunks.push(buffer);
   }
   if (totalBytes === 0) throw new Error("Request body is required.");
@@ -213,6 +219,46 @@ export function createProductionDashboardServer(options: ProductionDashboardOpti
           maxAttempts: parsed.data.maxAttempts,
         });
         sendJson(response, 201, { job });
+        return;
+      }
+
+      if (request.method === "POST" && pathname === "/api/jobs/bulk") {
+        assertSameOrigin(request);
+        if (!request.headers["content-type"]?.toLowerCase().startsWith("application/json")) {
+          sendError(response, 415, "Content-Type must be application/json.");
+          return;
+        }
+        const parsed = createBulkMarketingJobsSchema.safeParse(
+          await readJsonBody(request, MAX_BULK_REQUEST_BYTES),
+        );
+        if (!parsed.success) {
+          sendJson(response, 400, {
+            error: "Invalid bulk marketing-video request. Submit between 1 and 50 valid jobs.",
+            issues: parsed.error.issues.map((issue) => ({
+              path: issue.path.join("."),
+              message: issue.message,
+            })),
+          });
+          return;
+        }
+
+        const presetIds = [...new Set(parsed.data.jobs.map((job) => job.payload.presetId))];
+        const presetResults = await Promise.all(presetIds.map(async (id) => ({
+          id,
+          preset: await presets.getById(id),
+        })));
+        const incompatible = presetResults.find(({ preset }) => !preset || !isSupportedMarketingPreset(preset));
+        if (incompatible) {
+          sendError(response, 400, `Selected preset "${incompatible.id}" is missing or incompatible with the marketing-video worker.`);
+          return;
+        }
+
+        const jobs = queue.enqueueMany(parsed.data.jobs.map((job) => ({
+          type: job.type,
+          payload: job.payload,
+          maxAttempts: job.maxAttempts,
+        })));
+        sendJson(response, 201, { items: jobs, count: jobs.length });
         return;
       }
 

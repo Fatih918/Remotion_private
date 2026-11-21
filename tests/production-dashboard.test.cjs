@@ -360,3 +360,87 @@ test("exposes manual retry for failed jobs and rejects non-failed jobs", async (
     assert.equal(missing.status, 404);
   });
 });
+
+
+test("submits multiple marketing jobs atomically through the bulk endpoint", async () => {
+  await withDashboard(async ({ queue, baseUrl }) => {
+    const brief = {
+      brandName: "Example Brand",
+      productName: "Example Product",
+      productDescription: "A useful product for daily work.",
+      targetAudience: "Indonesian students",
+      keyFeatures: ["Fast", "Simple"],
+      tone: "friendly",
+      objective: "awareness",
+      language: "Indonesian",
+    };
+    const response = await fetch(`${baseUrl}/api/jobs/bulk`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        jobs: [
+          { type: "marketing-video", payload: { brief, presetId: "marketing-vertical", ttsProvider: "edge" } },
+          { type: "marketing-video", payload: { brief: { ...brief, productName: "Second Product" }, presetId: "marketing-vertical", ttsProvider: "pocket" } },
+        ],
+      }),
+    });
+    assert.equal(response.status, 201);
+    const result = await response.json();
+    assert.equal(result.count, 2);
+    assert.equal(result.items.length, 2);
+    assert.equal(queue.count("queued"), 2);
+    assert.equal(result.items[0].payload.ttsProvider, "edge");
+    assert.equal(result.items[1].payload.ttsProvider, "pocket");
+  });
+});
+
+test("bulk endpoint validates every brief and preset before enqueuing any job", async () => {
+  await withDashboard(async ({ queue, baseUrl }) => {
+    const validBrief = {
+      brandName: "Example Brand",
+      productName: "Example Product",
+      productDescription: "A useful product for daily work.",
+      targetAudience: "Indonesian students",
+      keyFeatures: ["Fast"],
+      tone: "friendly",
+      objective: "awareness",
+    };
+    const invalidBriefResponse = await fetch(`${baseUrl}/api/jobs/bulk`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        jobs: [
+          { type: "marketing-video", payload: { brief: validBrief, presetId: "marketing-vertical" } },
+          { type: "marketing-video", payload: { brief: {}, presetId: "marketing-vertical" } },
+        ],
+      }),
+    });
+    assert.equal(invalidBriefResponse.status, 400);
+    assert.equal(queue.count(), 0);
+
+    const invalidPresetResponse = await fetch(`${baseUrl}/api/jobs/bulk`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        jobs: [
+          { type: "marketing-video", payload: { brief: validBrief, presetId: "marketing-vertical" } },
+          { type: "marketing-video", payload: { brief: validBrief, presetId: "missing-preset" } },
+        ],
+      }),
+    });
+    assert.equal(invalidPresetResponse.status, 400);
+    assert.equal(queue.count(), 0);
+  });
+});
+
+test("bulk endpoint enforces its 50-job limit", async () => {
+  await withDashboard(async ({ queue, baseUrl }) => {
+    const response = await fetch(`${baseUrl}/api/jobs/bulk`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ jobs: Array.from({ length: 51 }, () => ({})) }),
+    });
+    assert.equal(response.status, 400);
+    assert.equal(queue.count(), 0);
+  });
+});

@@ -75,6 +75,23 @@
             </div>
             <div class="form-actions"><p id="create-job-message" class="muted" role="status">The worker must be running to process this job.</p><button id="create-job-submit" class="button primary" type="submit">Queue video job</button></div>
           </form>
+          <div class="job-form bulk-job-form">
+            <div class="section-heading"><div><p class="eyebrow">MASS PRODUCTION</p><h3>Bulk create videos</h3></div><span class="muted">Up to 50 jobs per request</span></div>
+            <p class="muted">Paste a JSON array of brief objects. Every brief uses the selected template preset and TTS engine above. The whole submission is validated before any job is queued.</p>
+            <label>Briefs JSON<textarea id="bulk-briefs-json" rows="12" spellcheck="false" placeholder='[
+  {
+    "brandName": "Brand A",
+    "productName": "Product A",
+    "productDescription": "Product description",
+    "targetAudience": "Indonesian students",
+    "keyFeatures": ["Feature one", "Feature two"],
+    "tone": "professional",
+    "objective": "awareness",
+    "language": "Indonesian"
+  }
+]'></textarea></label>
+            <div class="form-actions"><p id="bulk-job-message" class="muted" role="status">Bulk requests accept 1–50 briefs. Invalid input creates zero jobs.</p><button id="bulk-job-submit" class="button primary" type="button">Queue bulk jobs</button></div>
+          </div>
         </section>
         <section id="jobs" class="section">
           <div class="section-heading"><div><p class="eyebrow">BATCH ENGINE</p><h2>Job queue</h2></div>
