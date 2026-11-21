@@ -32,6 +32,7 @@ export type ProductionDashboardOptions = {
   thumbnailRoot?: string;
   workerStatusFile?: string;
   storagePaths?: Array<{ label: string; path: string }>;
+  preflight?: ProductionPreflightOptions;
 };
 
 const assetRequirementSchema = z.object({
