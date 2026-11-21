@@ -114,6 +114,17 @@ async function createBulkMarketingJobs() {
     return;
   }
 
+  const localSchedule = $("bulk-run-at").value;
+  let runAt;
+  if (localSchedule) {
+    const scheduledDate = new Date(localSchedule);
+    if (!Number.isFinite(scheduledDate.getTime()) || scheduledDate.getTime() <= Date.now()) {
+      message.textContent = "Choose a valid future date and time, or leave scheduling empty.";
+      return;
+    }
+    runAt = scheduledDate.toISOString();
+  }
+
   button.disabled = true;
   message.textContent = `Validating and submitting ${briefs.length} job(s)…`;
   try {
@@ -125,6 +136,7 @@ async function createBulkMarketingJobs() {
           type: "marketing-video",
           payload: { brief, presetId, ttsProvider },
         })),
+        ...(runAt ? { runAt } : {}),
       }),
     });
     message.textContent = `Queued ${result.count} job(s) successfully. No partial submission was performed.`;
