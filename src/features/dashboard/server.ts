@@ -15,6 +15,10 @@ import type { ProductionOutputManager } from "../outputs/ProductionOutputManager
 import { marketingBriefSchema } from "../../schemas/marketing-brief";
 import { z } from "zod";
 
+const MAX_REQUEST_BYTES = 64 * 1024;
+const MAX_BULK_REQUEST_BYTES = 512 * 1024;
+const MAX_BULK_JOBS = 50;
+
 export type ProductionDashboardOptions = {
   queue: SqliteBatchJobQueue;
   assets: FileAssetCatalogRepository;
@@ -69,10 +73,6 @@ const assetImportSchema = z.object({
     context.addIssue({ code: "custom", path: ["licenseName"], message: "A license or ownership label is required for verified assets." });
   }
 });
-
-const MAX_REQUEST_BYTES = 64 * 1024;
-const MAX_BULK_REQUEST_BYTES = 512 * 1024;
-const MAX_BULK_JOBS = 50;
 
 async function readJsonBody(request: IncomingMessage, maxBytes = MAX_REQUEST_BYTES): Promise<unknown> {
   const chunks: Buffer[] = [];
