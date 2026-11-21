@@ -77,6 +77,57 @@ async function createMarketingJob(event) {
     button.disabled = false;
   }
 }
+async function createBulkMarketingJobs() {
+  const message = $("bulk-job-message");
+  const button = $("bulk-job-submit");
+  const raw = $("bulk-briefs-json").value.trim();
+  if (!raw) {
+    message.textContent = "Paste a JSON array containing 1–50 marketing briefs.";
+    return;
+  }
+
+  let briefs;
+  try {
+    briefs = JSON.parse(raw);
+  } catch {
+    message.textContent = "Invalid JSON. Check commas, quotation marks, and brackets.";
+    return;
+  }
+  if (!Array.isArray(briefs) || briefs.length < 1 || briefs.length > 50) {
+    message.textContent = "The JSON root must be an array containing between 1 and 50 briefs.";
+    return;
+  }
+
+  const singleForm = $("create-job-form");
+  const presetId = singleForm.elements.presetId.value;
+  const ttsProvider = singleForm.elements.ttsProvider.value;
+  if (!presetId) {
+    message.textContent = "Select a compatible template preset in the Create marketing video form first.";
+    return;
+  }
+
+  button.disabled = true;
+  message.textContent = `Validating and submitting ${briefs.length} job(s)…`;
+  try {
+    const result = await api("/api/jobs/bulk", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        jobs: briefs.map((brief) => ({
+          type: "marketing-video",
+          payload: { brief, presetId, ttsProvider },
+        })),
+      }),
+    });
+    message.textContent = `Queued ${result.count} job(s) successfully. No partial submission was performed.`;
+    await refreshAll();
+  } catch (error) {
+    message.textContent = error.message;
+  } finally {
+    button.disabled = false;
+  }
+}
+
 async function loadOverview() {
   const data = await api("/api/overview");
   for (const key of ["queued","processing","completed","failed"]) $(`count-${key}`).textContent = data.counts[key];
@@ -294,6 +345,7 @@ async function refreshAll() {
   catch (error) { showError(error); }
 }
 $("create-job-form").addEventListener("submit",createMarketingJob);
+$("bulk-job-submit").addEventListener("click",createBulkMarketingJobs);
 $("refresh-button").addEventListener("click",refreshAll);
 $("jobs-refresh").addEventListener("click",loadJobs);
 $("job-status").addEventListener("change",loadJobs);
