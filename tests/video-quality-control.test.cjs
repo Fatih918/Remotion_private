@@ -124,3 +124,22 @@ test("fails when the requested video file does not exist", async () => {
   assert.equal(report.status, "failed");
   assert.equal(report.checks[0].id, "file-exists");
 });
+
+
+test("requests codec_name from ffprobe when validating the expected video codec", async () => {
+  await withFiles(async ({ videoPath, propsPath }) => {
+    let receivedArgs;
+    const report = await runVideoQualityCheck({
+      videoPath, propsPath, expectedVideoCodec: "h264",
+      runCommand: async (_executable, args) => {
+        receivedArgs = args;
+        return validProbe;
+      },
+    });
+    assert.ok(receivedArgs.includes("format=duration,size:stream=codec_type,codec_name,width,height,r_frame_rate,duration"));
+    const codecCheck = report.checks.find((check) => check.id === "video-codec");
+    assert.equal(codecCheck.status, "passed");
+    assert.equal(codecCheck.actual, "h264");
+    assert.equal(codecCheck.expected, "h264");
+  });
+});

@@ -138,7 +138,7 @@ export async function runVideoQualityCheck(options: VideoQualityOptions): Promis
   try {
     const output = await runCommand(command, [
       "-v", "error",
-      "-show_entries", "format=duration,size:stream=codec_type,width,height,r_frame_rate,duration",
+      "-show_entries", "format=duration,size:stream=codec_type,codec_name,width,height,r_frame_rate,duration",
       "-of", "json",
       videoPath,
     ]);
