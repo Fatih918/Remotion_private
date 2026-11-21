@@ -12,6 +12,7 @@ import { assetRecordSchema } from "../../schemas/asset";
 import { BATCH_JOB_STATUSES } from "../batch/SqliteBatchJobQueue";
 import type { FileTemplatePresetRepository } from "../templates/FileTemplatePresetRepository";
 import type { ProductionOutputManager } from "../outputs/ProductionOutputManager";
+import { runProductionPreflight, type ProductionPreflightOptions } from "./ProductionPreflight";
 import { marketingBriefSchema } from "../../schemas/marketing-brief";
 import { z } from "zod";
 import { freemem, totalmem } from "node:os";
@@ -267,6 +268,15 @@ export function createProductionDashboardServer(options: ProductionDashboardOpti
           activeJobs,
           storage,
         });
+        return;
+      }
+
+      if (request.method === "GET" && pathname === "/api/system/preflight") {
+        const report = await runProductionPreflight({
+          projectRoot: process.cwd(),
+          ...options.preflight,
+        });
+        sendJson(response, 200, report);
         return;
       }
 
