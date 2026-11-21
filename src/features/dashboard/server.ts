@@ -379,7 +379,7 @@ export function createProductionDashboardServer(options: ProductionDashboardOpti
         return;
       }
 
-      const batchCancelMatch = pathname.match(/^\\/api\\/batches\\/([0-9a-f-]{36})\\/cancel$/i);
+      const batchCancelMatch = pathname.match(/^\/api\/batches\/([0-9a-f-]{36})\/cancel$/i);
       if (request.method === "POST" && batchCancelMatch) {
         const result = queue.cancelBatch(batchCancelMatch[1]);
         if (!result) { sendError(response, 404, "Batch not found."); return; }
