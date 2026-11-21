@@ -1,11 +1,9 @@
 import React from "react";
 import {
   AbsoluteFill,
-  Easing,
   interpolate,
   spring,
   useCurrentFrame,
-  useVideoConfig,
 } from "remotion";
 
 export const EARTH_STOPS_ROTATING_FPS = 30;
@@ -233,7 +231,6 @@ const SceneTag: React.FC<{ frame: number; text: string }> = ({ frame, text }) =>
 
 export const EarthStopsRotating: React.FC = () => {
   const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
   const hit = interpolate(frame, [255, 262, 280, 300], [1, 1.07, .98, 1], clamp);
   const rotation = frame < 255 ? frame * 1.7 : 255 * 1.7;
   const isImpact = frame >= 255 && frame < 405;
@@ -263,7 +260,6 @@ export const EarthStopsRotating: React.FC = () => {
         <>
           <div style={{ position: "absolute", top: 245, left: 0, right: 0, textAlign: "center", color: "#FF7892", fontSize: 19, fontWeight: 900, letterSpacing: 4 }}>SUDDEN STOP EVENT</div>
           <Earth frame={frame} rotation={rotation} scale={hit * .92} y={600} stopped />
-          <ImpactLines frame={frame} />
           <div style={{ position: "absolute", top: 940, left: 80, right: 80, textAlign: "center", color: "#FFE3E9", fontSize: 18, fontWeight: 900, letterSpacing: 2 }}>BUMI BERHENTI — BENDA DI ATASNYA TIDAK</div>
         </>
       )}
