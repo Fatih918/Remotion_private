@@ -232,7 +232,7 @@ export function createProductionDashboardServer(options: ProductionDashboardOpti
           await readJsonBody(request, MAX_BULK_REQUEST_BYTES),
         );
         if (!parsed.success) {
-          sendError(response, 400, {
+          sendJson(response, 400, {
             error: "Invalid bulk marketing-video request. Submit between 1 and 50 valid jobs.",
             issues: parsed.error.issues.map((issue) => ({
               path: issue.path.join("."),
