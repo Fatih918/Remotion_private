@@ -89,6 +89,9 @@ export class BatchWorker {
     if (this.diskPaths.some((path) => typeof path !== "string" || !path.trim())) {
       throw new Error("Batch worker disk paths must be non-empty strings.");
     }
+    if (this.minAvailableDiskMb > 0 && this.diskPaths.length === 0) {
+      throw new Error("Batch worker disk paths are required when disk-space admission is enabled.");
+    }
     if (!this.workerId.trim()) throw new Error("Batch worker ID is required.");
     if (!Number.isSafeInteger(this.pollIntervalMs) || this.pollIntervalMs < 50) {
       throw new Error("Batch worker poll interval must be at least 50 milliseconds.");
