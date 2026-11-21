@@ -44,13 +44,45 @@ The UI refreshes automatically every 10 seconds. It is intentionally read-only f
 
 ## Current limitations
 
-- This dashboard does not create batch jobs yet.
-- The batch queue does not have a production worker connected to the script, Edge TTS, Whisper, and Remotion pipeline yet. A queued job will remain queued until that worker is implemented and started.
-- No authentication is configured. The server is therefore restricted to loopback access.
-- Asset cards currently show catalog metadata, not generated thumbnails or media previews.
+- No authentication is configured. Keep the dashboard bound to loopback; do not expose it to a LAN or public network.
+- Bulk submission creates independent jobs in the shared queue; it does not yet provide a parent batch identifier or an aggregate batch report.
 - The queue uses Node's built-in `node:sqlite`; verify the actual Windows runtime before unattended production use.
 
 
 ## Manual retry of failed jobs
 
 A failed job can be manually requeued from its job detail panel in the dashboard. Manual retry resets the attempt counter and progress, clears the previous terminal error state, and retains the original job payload and preset selection. The job then follows the normal worker pipeline, including QC and idempotent output recovery. Only jobs in the `failed` state can be manually retried; completed, cancelled, queued, and processing jobs cannot use this action.
+
+
+## Bulk marketing-video submission
+
+The **Bulk create videos** panel accepts a JSON array containing 1–50 marketing brief objects. Each brief uses the template preset and TTS engine selected in the single-job form above it.
+
+Example:
+
+```json
+[
+  {
+    "brandName": "Brand A",
+    "productName": "Product A",
+    "productDescription": "A concise product description.",
+    "targetAudience": "Indonesian students",
+    "keyFeatures": ["Feature one", "Feature two"],
+    "tone": "professional",
+    "objective": "awareness",
+    "language": "Indonesian"
+  },
+  {
+    "brandName": "Brand B",
+    "productName": "Product B",
+    "productDescription": "Another concise product description.",
+    "targetAudience": "Small business owners",
+    "keyFeatures": ["Feature one"],
+    "tone": "friendly",
+    "objective": "conversion",
+    "language": "Indonesian"
+  }
+]
+```
+
+The dashboard validates the complete array and every selected preset before enqueueing. The queue inserts all jobs in one SQLite transaction, so a validation or insert failure does not leave a partially-created set. The endpoint accepts at most 50 jobs and a 512 KB request body. Each job is still processed independently by the worker; worker concurrency remains controlled by the queue configuration.
