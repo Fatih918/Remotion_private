@@ -45,7 +45,7 @@ The UI refreshes automatically every 10 seconds. It is intentionally read-only f
 ## Current limitations
 
 - No authentication is configured. Keep the dashboard bound to loopback; do not expose it to a LAN or public network.
-- Bulk submission creates independent jobs in the shared queue; it does not yet provide a parent batch identifier or an aggregate batch report.
+- Bulk submissions create a parent batch record and link every child job to its batch ID. The batch report aggregates status counts and average progress; individual jobs remain independently retryable.
 - The queue uses Node's built-in `node:sqlite`; verify the actual Windows runtime before unattended production use.
 
 
@@ -86,3 +86,17 @@ Example:
 ```
 
 The dashboard validates the complete array and every selected preset before enqueueing. The queue inserts all jobs in one SQLite transaction, so a validation or insert failure does not leave a partially-created set. The endpoint accepts at most 50 jobs and a 512 KB request body. Each job is still processed independently by the worker; worker concurrency remains controlled by the queue configuration.
+
+
+## Batch tracking
+
+Every bulk request creates a batch group and its child jobs in one SQLite transaction. The API returns the batch ID alongside the created jobs.
+
+- `GET /api/batches?limit=50`: recent batch summaries
+- `GET /api/batches/:batchId`: aggregate summary and all child jobs
+- Aggregate states: queued, processing, completed, failed, cancelled, or mixed
+- Summary progress is the rounded average progress across child jobs.
+- Manual retry preserves the child's original batch association. A batch is an immutable grouping; retrying a failed child updates the aggregate state naturally.
+- Jobs submitted individually remain ungrouped (`batchId: null`).
+
+The batch record and all child jobs are inserted atomically. A failed insert rolls back the complete group, preventing orphan batch records or ungrouped children.

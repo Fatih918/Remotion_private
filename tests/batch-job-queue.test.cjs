@@ -208,3 +208,46 @@ test("rejects empty and oversized enqueue batches", async () => {
     assert.equal(queue.count(), 0);
   });
 });
+
+
+test("creates a batch group atomically and reports aggregate job status", async () => {
+  await withQueue(async (queue) => {
+    const result = queue.enqueueBatch([
+      { type: "marketing-video", payload: { index: 1 } },
+      { type: "marketing-video", payload: { index: 2 } },
+      { type: "marketing-video", payload: { index: 3 }, maxAttempts: 1 },
+    ]);
+    assert.equal(result.batch.totalJobs, 3);
+    assert.equal(result.batch.status, "queued");
+    assert.equal(result.jobs.every((job) => job.batchId === result.batch.id), true);
+    assert.equal(queue.getBatchJobs(result.batch.id).length, 3);
+    assert.equal(queue.listBatches()[0].id, result.batch.id);
+
+    const first = queue.claimNext("worker-1");
+    queue.complete(first.id, "worker-1");
+    const second = queue.claimNext("worker-1");
+    queue.complete(second.id, "worker-1");
+    const third = queue.claimNext("worker-1");
+    queue.fail(third.id, "worker-1", new Error("render failed"));
+
+    const summary = queue.getBatchById(result.batch.id);
+    assert.equal(summary.status, "mixed");
+    assert.equal(summary.statusCounts.completed, 2);
+    assert.equal(summary.statusCounts.failed, 1);
+    assert.equal(summary.completedJobs, 2);
+    assert.equal(queue.getBatchJobs(result.batch.id).every((job) => job.batchId === result.batch.id), true);
+  });
+});
+
+test("manual retry preserves the original batch association", async () => {
+  await withQueue(async (queue) => {
+    const { batch, jobs } = queue.enqueueBatch([
+      { type: "render", payload: {}, maxAttempts: 1 },
+    ]);
+    queue.claimNext("worker-1");
+    queue.fail(jobs[0].id, "worker-1", new Error("temporary render failure"));
+    const retried = queue.retryFailed(jobs[0].id);
+    assert.equal(retried.batchId, batch.id);
+    assert.equal(queue.getBatchById(batch.id).status, "queued");
+  });
+});

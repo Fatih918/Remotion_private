@@ -253,12 +253,25 @@ export function createProductionDashboardServer(options: ProductionDashboardOpti
           return;
         }
 
-        const jobs = queue.enqueueMany(parsed.data.jobs.map((job) => ({
+        const result = queue.enqueueBatch(parsed.data.jobs.map((job) => ({
           type: job.type,
           payload: job.payload,
           maxAttempts: job.maxAttempts,
         })));
-        sendJson(response, 201, { items: jobs, count: jobs.length });
+        sendJson(response, 201, { batch: result.batch, items: result.jobs, count: result.jobs.length });
+        return;
+      }
+
+      if (request.method === "GET" && pathname === "/api/batches") {
+        sendJson(response, 200, { items: queue.listBatches(readQueryInteger(url.searchParams.get("limit"), 50, 200)) });
+        return;
+      }
+
+      const batchMatch = pathname.match(/^\/api\/batches\/([0-9a-f-]{36})$/i);
+      if (request.method === "GET" && batchMatch) {
+        const batch = queue.getBatchById(batchMatch[1]);
+        if (!batch) { sendError(response, 404, "Batch not found."); return; }
+        sendJson(response, 200, { batch, items: queue.getBatchJobs(batch.id) });
         return;
       }
 

@@ -33,6 +33,7 @@ export type BatchJobLogLevel = "debug" | "info" | "warn" | "error";
 
 export type BatchJob = {
   id: string;
+  batchId: string | null;
   type: string;
   payload: unknown;
   status: BatchJobStatus;
@@ -49,6 +50,9 @@ export type BatchJob = {
   nextRunAt: string;
   leaseExpiresAt: string | null;
 };
+
+export type BatchGroupStatus = "queued" | "processing" | "completed" | "failed" | "cancelled" | "mixed";
+export type BatchGroupSummary = { id: string; createdAt: string; totalJobs: number; status: BatchGroupStatus; statusCounts: Record<BatchJobStatus, number>; completedJobs: number; progress: number; };
 
 export type BatchJobLog = {
   id: number;
@@ -100,6 +104,7 @@ function parseJob(row: SqliteRow): BatchJob {
   }
   return {
     id: asString(row.id, "id"),
+    batchId: asNullableString(row.batch_id),
     type: asString(row.job_type, "job_type"),
     payload: JSON.parse(payloadJson) as unknown,
     status: status as BatchJobStatus,
@@ -136,6 +141,11 @@ export class SqliteBatchJobQueue {
     this.database.exec("PRAGMA foreign_keys = ON;");
     this.database.exec("PRAGMA busy_timeout = 5000;");
     this.database.exec(`
+      CREATE TABLE IF NOT EXISTS batch_groups (
+        id TEXT PRIMARY KEY,
+        created_at TEXT NOT NULL,
+        total_jobs INTEGER NOT NULL CHECK(total_jobs BETWEEN 1 AND 50)
+      );
       CREATE TABLE IF NOT EXISTS batch_jobs (
         id TEXT PRIMARY KEY,
         job_type TEXT NOT NULL CHECK(length(trim(job_type)) > 0),
@@ -172,6 +182,9 @@ export class SqliteBatchJobQueue {
         max_concurrent INTEGER NOT NULL CHECK(max_concurrent BETWEEN 1 AND 16)
       );
     `);
+    const jobColumns = this.database.prepare("PRAGMA table_info(batch_jobs)").all();
+    if (!jobColumns.some((column) => column.name === "batch_id")) this.database.exec("ALTER TABLE batch_jobs ADD COLUMN batch_id TEXT;");
+    this.database.exec("CREATE INDEX IF NOT EXISTS idx_batch_jobs_batch ON batch_jobs(batch_id, created_at, id);");
     this.database.prepare(`
       INSERT OR IGNORE INTO batch_queue_settings (singleton_id, max_concurrent) VALUES (1, ?)
     `).run(this.maxConcurrent);
@@ -225,6 +238,47 @@ export class SqliteBatchJobQueue {
     }
     return prepared.map(({ id }) => this.getById(id)!);
   }
+
+  enqueueBatch(inputs: EnqueueBatchJobInput[]): { batch: BatchGroupSummary; jobs: BatchJob[] } {
+    if (!Array.isArray(inputs) || inputs.length < 1 || inputs.length > 50) throw new Error("Batch enqueue must contain between 1 and 50 jobs.");
+    const prepared = inputs.map((input) => {
+      if (!input.type.trim()) throw new Error("Batch job type is required.");
+      const maxAttempts = input.maxAttempts ?? DEFAULT_MAX_ATTEMPTS;
+      if (!Number.isSafeInteger(maxAttempts) || maxAttempts < 1 || maxAttempts > 20) throw new Error("Batch job maxAttempts must be an integer between 1 and 20.");
+      const now = new Date().toISOString(); const runAt = input.runAt ?? now;
+      if (!Number.isFinite(Date.parse(runAt))) throw new Error("Batch job runAt must be a valid date.");
+      const payloadJson = JSON.stringify(input.payload); if (payloadJson === undefined) throw new Error("Batch job payload must be JSON serializable.");
+      return { id: randomUUID(), type: input.type.trim(), payloadJson, maxAttempts, now, runAt: new Date(runAt).toISOString() };
+    });
+    const batchId = randomUUID(); const createdAt = new Date().toISOString(); this.database.exec("BEGIN IMMEDIATE;");
+    try {
+      this.database.prepare("INSERT INTO batch_groups (id, created_at, total_jobs) VALUES (?, ?, ?)").run(batchId, createdAt, prepared.length);
+      const insert = this.database.prepare(`INSERT INTO batch_jobs (id, batch_id, job_type, payload_json, status, progress, attempts, max_attempts, created_at, updated_at, next_run_at) VALUES (?, ?, ?, ?, 'queued', 0, 0, ?, ?, ?, ?)`);
+      for (const job of prepared) { insert.run(job.id, batchId, job.type, job.payloadJson, job.maxAttempts, job.now, job.now, job.runAt); this.addLog(job.id,"info",`Job queued in batch "${batchId}".`); }
+      this.database.exec("COMMIT;");
+    } catch(error) { this.database.exec("ROLLBACK;"); throw error; }
+    return { batch:this.getBatchById(batchId)!, jobs:prepared.map(({id})=>this.getById(id)!) };
+  }
+
+  getBatchById(id: string): BatchGroupSummary | null {
+    const group=this.database.prepare("SELECT id, created_at, total_jobs FROM batch_groups WHERE id = ?").get(id); if(!group)return null;
+    const rows=this.database.prepare("SELECT status, COUNT(*) AS count FROM batch_jobs WHERE batch_id = ? GROUP BY status").all(id);
+    const statusCounts=Object.fromEntries(BATCH_JOB_STATUSES.map(status=>[status,0])) as Record<BatchJobStatus,number>;
+    for(const row of rows)statusCounts[asString(row.status,"batch.status") as BatchJobStatus]=asNumber(row.count,"batch.status_count");
+    const totalJobs=asNumber(group.total_jobs,"batch.total_jobs");
+    const p=this.database.prepare("SELECT COALESCE(AVG(progress),0) AS progress FROM batch_jobs WHERE batch_id = ?").get(id);
+    const terminal=statusCounts.completed+statusCounts.failed+statusCounts.cancelled;
+    const terminalKinds=[statusCounts.completed,statusCounts.failed,statusCounts.cancelled].filter(count=>count>0).length;
+    const status:BatchGroupStatus=terminal<totalJobs?(statusCounts.processing>0?"processing":"queued"):terminalKinds>1?"mixed":statusCounts.failed>0?"failed":statusCounts.cancelled>0?"cancelled":"completed";
+    return {id:asString(group.id,"batch.id"),createdAt:asString(group.created_at,"batch.created_at"),totalJobs,status,statusCounts,completedJobs:statusCounts.completed,progress:Math.round(asNumber(p?.progress,"batch.progress"))};
+  }
+
+  listBatches(limit=50):BatchGroupSummary[]{
+    if(!Number.isSafeInteger(limit)||limit<1||limit>200)throw new Error("Batch list limit must be between 1 and 200.");
+    return this.database.prepare("SELECT id FROM batch_groups ORDER BY created_at DESC,id DESC LIMIT ?").all(limit).map(row=>this.getBatchById(asString(row.id,"batch.id"))!).filter(Boolean);
+  }
+
+  getBatchJobs(batchId:string):BatchJob[]{return this.database.prepare("SELECT * FROM batch_jobs WHERE batch_id = ? ORDER BY created_at,id").all(batchId).map(parseJob);}
 
   getById(id: string): BatchJob | null {
     const row = this.database.prepare("SELECT * FROM batch_jobs WHERE id = ?").get(id);

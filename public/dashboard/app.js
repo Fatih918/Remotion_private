@@ -133,6 +133,44 @@ async function loadOverview() {
   for (const key of ["queued","processing","completed","failed"]) $(`count-${key}`).textContent = data.counts[key];
   $("last-updated").textContent = `Updated ${new Date().toLocaleTimeString()}`;
 }
+async function loadBatches() {
+  const data = await api("/api/batches?limit=50");
+  const body = $("batches-body");
+  if (!data.items.length) {
+    body.innerHTML = '<tr><td colspan="8" class="empty">No bulk batches submitted yet.</td></tr>';
+    return;
+  }
+  body.innerHTML = data.items.map((batch) => `<tr>
+    <td class="job-id">${esc(batch.id.slice(0, 8))}…</td>
+    <td><span class="status ${esc(batch.status)}">${esc(batch.status)}</span></td>
+    <td><span class="progress"><i style="width:${Math.max(0,Math.min(100,batch.progress))}%"></i></span>${batch.progress}%</td>
+    <td>${batch.statusCounts.completed}/${batch.totalJobs}</td>
+    <td>${batch.statusCounts.queued}</td>
+    <td>${batch.statusCounts.processing}</td>
+    <td>${batch.statusCounts.failed}</td>
+    <td><button class="row-action" data-batch-id="${esc(batch.id)}">Details</button></td>
+  </tr>`).join("");
+  body.querySelectorAll("[data-batch-id]").forEach((button) => button.addEventListener("click", () => loadBatchDetail(button.dataset.batchId)));
+}
+async function loadBatchDetail(id) {
+  const data = await api(`/api/batches/${encodeURIComponent(id)}`);
+  const batch = data.batch;
+  $("batch-detail-title").textContent = `Batch ${batch.id}`;
+  const fields = [
+    ["Status", batch.status], ["Progress", `${batch.progress}%`], ["Total jobs", batch.totalJobs],
+    ["Completed", batch.statusCounts.completed], ["Queued", batch.statusCounts.queued],
+    ["Processing", batch.statusCounts.processing], ["Failed", batch.statusCounts.failed],
+    ["Cancelled", batch.statusCounts.cancelled], ["Created", formatDate(batch.createdAt)],
+  ];
+  $("batch-detail-meta").innerHTML = fields.map(([label,value]) => `<div class="meta-item"><span>${esc(label)}</span><strong>${esc(value)}</strong></div>`).join("");
+  $("batch-jobs-body").innerHTML = data.items.map((job) => `<tr>
+    <td class="job-id">${esc(job.id.slice(0,8))}…</td>
+    <td><span class="status ${esc(job.status)}">${esc(job.status)}</span></td>
+    <td>${job.progress}%</td><td>${job.attempts}/${job.maxAttempts}</td><td>${esc(job.error ?? "—")}</td>
+  </tr>`).join("");
+  $("batch-detail").classList.remove("hidden");
+  $("batch-detail").scrollIntoView({ behavior:"smooth", block:"nearest" });
+}
 async function loadJobs() {
   const status = $("job-status").value;
   const data = await api(`/api/jobs?limit=100${status ? `&status=${encodeURIComponent(status)}` : ""}`);
@@ -341,13 +379,15 @@ async function loadOutputs(reset = true) {
   }
 }
 async function refreshAll() {
-  try { await Promise.all([loadOverview(),loadJobs(),loadAssets(),loadOutputs()]); }
+  try { await Promise.all([loadOverview(),loadJobs(),loadBatches(),loadAssets(),loadOutputs()]); }
   catch (error) { showError(error); }
 }
 $("create-job-form").addEventListener("submit",createMarketingJob);
 $("bulk-job-submit").addEventListener("click",createBulkMarketingJobs);
 $("refresh-button").addEventListener("click",refreshAll);
 $("jobs-refresh").addEventListener("click",loadJobs);
+$("batches-refresh").addEventListener("click",loadBatches);
+$("close-batch-detail").addEventListener("click",() => $("batch-detail").classList.add("hidden"));
 $("job-status").addEventListener("change",loadJobs);
 $("assets-refresh").addEventListener("click",loadAssets);
 $("scan-assets-button").addEventListener("click",loadAssetInbox);
