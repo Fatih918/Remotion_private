@@ -178,3 +178,33 @@ test("manual retry rejects jobs that are not failed and returns null for unknown
     assert.equal(queue.retryFailed("00000000-0000-4000-8000-000000000000"), null);
   });
 });
+
+
+test("enqueues multiple jobs atomically and rolls back the whole batch on invalid input", async () => {
+  await withQueue(async (queue) => {
+    const jobs = queue.enqueueMany([
+      { type: "render", payload: { index: 1 } },
+      { type: "render", payload: { index: 2 } },
+      { type: "render", payload: { index: 3 } },
+    ]);
+    assert.equal(jobs.length, 3);
+    assert.equal(queue.count("queued"), 3);
+    assert.deepEqual(jobs.map((job) => job.payload.index), [1, 2, 3]);
+
+    assert.throws(() => queue.enqueueMany([
+      { type: "render", payload: { index: 4 } },
+      { type: " ", payload: { index: 5 } },
+    ]), /type is required/);
+    assert.equal(queue.count(), 3);
+  });
+});
+
+test("rejects empty and oversized enqueue batches", async () => {
+  await withQueue(async (queue) => {
+    assert.throws(() => queue.enqueueMany([]), /between 1 and 50/);
+    assert.throws(() => queue.enqueueMany(Array.from({ length: 51 }, () => ({
+      type: "render", payload: {},
+    }))), /between 1 and 50/);
+    assert.equal(queue.count(), 0);
+  });
+});
