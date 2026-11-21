@@ -42,3 +42,11 @@ Open `http://127.0.0.1:4173`. Use **Create marketing video** to submit a job. Th
 `GET /api/presets` returns only presets supported by the current marketing-video worker.
 
 The dashboard remains bound to `127.0.0.1`; it is a local operator interface, not an internet-facing service. This PR does not add authentication or remote access. Do not expose the dashboard port to a public network.
+
+## Scheduled bulk submission
+
+The **Bulk create videos** form accepts an optional local date/time. Leave it empty to enqueue immediately. When supplied, the dashboard converts the selected local time to an ISO-8601 timestamp and submits it with the entire batch.
+
+`POST /api/jobs/bulk` accepts an optional `runAt` timestamp. The API rejects timestamps that are not valid ISO date-times or are not in the future. All jobs in that batch receive the same `nextRunAt`; the worker will leave them queued until they become due. Scheduling is persisted in SQLite, so restarting the dashboard or worker does not discard the scheduled time.
+
+This is one-time scheduling for a batch, not a recurring schedule. The worker must be running when the scheduled time arrives to begin processing.
