@@ -248,6 +248,27 @@ export function createProductionDashboardServer(options: ProductionDashboardOpti
         return;
       }
 
+      const retryMatch = pathname.match(/^\\/api\\/jobs\\/([0-9a-f-]{36})\\/retry$/i);
+      if (request.method === "POST" && retryMatch) {
+        assertSameOrigin(request);
+        const current = queue.getById(retryMatch[1]);
+        if (!current) {
+          sendError(response, 404, "Job not found.");
+          return;
+        }
+        if (current.status !== "failed") {
+          sendError(response, 409, "Only failed jobs can be manually retried.");
+          return;
+        }
+        const job = queue.retryFailed(retryMatch[1]);
+        if (!job) {
+          sendError(response, 409, "Job state changed before retry could be scheduled.");
+          return;
+        }
+        sendJson(response, 200, { job });
+        return;
+      }
+
       const cancelMatch = pathname.match(/^\/api\/jobs\/([0-9a-f-]{36})\/cancel$/i);
       if (request.method === "POST" && cancelMatch) {
         const result = queue.cancel(cancelMatch[1]);
