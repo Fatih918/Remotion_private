@@ -121,3 +121,18 @@ Environment variable:
 The dashboard computes filesystem capacity live using the nearest existing parent directory when a configured directory has not been created yet. Storage metrics are informational; disk admission is still enforced by the worker's `BATCH_MIN_FREE_DISK_MB` guard before it claims a job.
 
 The dashboard remains local-only and does not send telemetry to an external service. A heartbeat is a liveness signal, not a full process supervisor: it cannot diagnose a stalled native child process or guarantee that a running render is healthy.
+
+
+## Production preflight diagnostics
+
+The **Production preflight** panel runs on demand through `GET /api/system/preflight`. It performs lightweight checks only:
+
+- FFmpeg and FFprobe respond to `-version`.
+- Remotion composition entry and installed CLI package exist.
+- Ollama responds to `/api/tags` and the configured `OLLAMA_MODEL` is installed.
+- The configured Whisper Python environment contains `faster-whisper` or `openai-whisper`.
+- Pocket TTS has its configured Python environment, `pocket_tts`, `scipy`, `numpy`, model config, reference audio, and bridge script.
+
+The check does not generate text, synthesize audio, transcribe files, render video, or download model weights. Edge TTS is reported as a warning because service availability requires an actual online synthesis request; the preflight intentionally does not make one.
+
+Required failures are marked **blocked**. Optional Pocket TTS without its model config/reference audio is **not configured** and does not block Edge TTS jobs. Warnings do not automatically stop the worker or prevent job submission; this is an operator diagnostic, not an admission-control mechanism. Re-run it after changing environment variables or installing dependencies.
