@@ -1,6 +1,14 @@
 const $ = (id) => document.getElementById(id);
 const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[char]));
 const formatDate = (value) => value ? new Date(value).toLocaleString() : "—";
+const formatBytes = (value) => {
+  if (!Number.isFinite(value) || value < 0) return "—";
+  const units = ["B","KB","MB","GB","TB"];
+  let amount = value;
+  let unit = 0;
+  while (amount >= 1024 && unit < units.length - 1) { amount /= 1024; unit += 1; }
+  return `${amount.toFixed(unit >= 3 ? 2 : 1)} ${units[unit]}`;
+};
 async function api(path, options) {
   const response = await fetch(path, { headers: { "accept":"application/json", ...(options?.headers ?? {}) }, ...options });
   const body = await response.json();
@@ -126,6 +134,56 @@ async function createBulkMarketingJobs() {
   } finally {
     button.disabled = false;
   }
+}
+
+async function loadSystemStatus() {
+  const data = await api("/api/system/status");
+  const worker = data.worker;
+  $("worker-status").textContent = worker.status;
+  $("worker-status").className = `system-state ${esc(worker.status)}`;
+  if (worker.heartbeat) {
+    const ageSeconds = Math.floor((worker.heartbeatAgeMs ?? 0) / 1000);
+    $("worker-meta").textContent = `ID ${worker.heartbeat.workerId} · PID ${worker.heartbeat.processId} · heartbeat ${ageSeconds}s ago`;
+    $("worker-memory").textContent = formatBytes(worker.heartbeat.memory.rssBytes);
+    $("worker-memory-meta").textContent = `Heap ${formatBytes(worker.heartbeat.memory.heapUsedBytes)}`;
+  } else {
+    $("worker-meta").textContent = worker.error ?? "No heartbeat file found. Start npm run worker.";
+    $("worker-memory").textContent = "—";
+    $("worker-memory-meta").textContent = "No worker telemetry";
+  }
+  $("system-memory").textContent = `${formatBytes(data.systemMemory.freeBytes)} free`;
+  $("system-memory-meta").textContent = `${formatBytes(data.systemMemory.totalBytes)} total system RAM`;
+  $("active-job-count").textContent = data.activeJobs.length;
+  $("system-checked-at").textContent = `Checked ${formatDate(data.checkedAt)}`;
+  $("system-status-message").textContent = worker.status === "stale"
+    ? "Worker heartbeat is stale. Check the worker terminal; the process may have crashed or stopped responding."
+    : worker.status === "not-running" || worker.status === "stopped"
+      ? "Worker is not running. Start it with npm run worker to process queued jobs."
+      : worker.status === "unavailable"
+        ? `Worker heartbeat could not be read: ${worker.error}`
+        : "Worker heartbeat is current. Telemetry refreshes every 10 seconds.";
+  const storageGrid = $("storage-grid");
+  storageGrid.innerHTML = data.storage.length ? data.storage.map((volume) => {
+    if (volume.status !== "ok") {
+      return `<article class="storage-card"><strong>${esc(volume.label)}</strong><p class="muted">Metrics unavailable</p><small>${esc(volume.error ?? "Filesystem could not be inspected.")}</small></article>`;
+    }
+    const percent = volume.totalBytes > 0 ? Math.max(0, Math.min(100, (volume.availableBytes / volume.totalBytes) * 100)) : 0;
+    return `<article class="storage-card">
+      <div class="storage-card-heading"><strong>${esc(volume.label)}</strong><span>${percent.toFixed(1)}% free</span></div>
+      <div class="storage-track"><i style="width:${percent}%"></i></div>
+      <p>${formatBytes(volume.availableBytes)} available of ${formatBytes(volume.totalBytes)}</p>
+      <small>${esc(volume.path)}</small>
+    </article>`;
+  }).join("") : '<div class="empty">No storage paths configured.</div>';
+  const activeBody = $("active-jobs-body");
+  activeBody.innerHTML = data.activeJobs.length ? data.activeJobs.map((job) => `<tr>
+    <td class="job-id">${esc(job.id.slice(0,8))}…</td>
+    <td>${esc(job.type)}</td>
+    <td>${job.progress}%</td>
+    <td>${esc(job.workerId ?? "—")}</td>
+    <td>${esc(formatDate(job.startedAt))}</td>
+    <td>${esc(formatDate(job.leaseExpiresAt))}</td>
+  </tr>`).join("") : '<tr><td colspan="6" class="empty">No active jobs.</td></tr>';
 }
 
 async function loadOverview() {
@@ -379,7 +437,7 @@ async function loadOutputs(reset = true) {
   }
 }
 async function refreshAll() {
-  try { await Promise.all([loadOverview(),loadJobs(),loadBatches(),loadAssets(),loadOutputs()]); }
+  try { await Promise.all([loadSystemStatus(),loadOverview(),loadJobs(),loadBatches(),loadAssets(),loadOutputs()]); }
   catch (error) { showError(error); }
 }
 $("create-job-form").addEventListener("submit",createMarketingJob);
