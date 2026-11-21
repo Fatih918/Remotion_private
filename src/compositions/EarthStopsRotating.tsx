@@ -24,7 +24,7 @@ const CUES: Cue[] = [
   { start: 405, end: 585, line1: "ATMOSFER DAN LAUTAN", line2: "TIDAK IKUT BERHENTI", accent: "TIDAK IKUT BERHENTI" },
   { start: 585, end: 765, line1: "DI KHATULISTIWA:", line2: "1.670 KM PER JAM", accent: "1.670 KM PER JAM" },
   { start: 765, end: 930, line1: "LAUTAN AKAN TERUS", line2: "BERGERAK DAN MELUAP", accent: "MELUAP" },
-  { start: 930, end: 1110, line1: "SATU SISI BUMI", line2: "TERUS MENGHADAP MATAHARI", accent: "TERUS" },
+  { start: 930, end: 1110, line1: "SIANG DAN MALAM", line2: "BISA BERLANGSUNG BERBULAN-BULAN", accent: "BERBULAN-BULAN" },
   { start: 1110, end: 1350, line1: "BUMI YANG KITA KENAL", line2: "AKAN BERUBAH TOTAL", accent: "BERUBAH TOTAL" },
 ];
 
@@ -287,7 +287,7 @@ export const EarthStopsRotating: React.FC = () => {
           <div style={{ position: "absolute", top: 220, left: 40, right: 40, textAlign: "center", color: "#C5E9FF", fontSize: 18, fontWeight: 900, letterSpacing: 2 }}>AIR MEMPERTAHANKAN MOMENTUMNYA</div>
           <Earth frame={frame} rotation={rotation} scale={.52} y={430} />
           <OceanWaves frame={frame} />
-          <div style={{ position: "absolute", top: 790, left: 60, right: 60, textAlign: "center", color: "#FFFFFF", fontSize: 16, fontWeight: 900, letterSpacing: 2, textShadow: "0 3px 8px #001326" }}>GELOMBANG RAKSASA DAPAT MENYAPU DARATAN</div>
+          <div style={{ position: "absolute", top: 790, left: 60, right: 60, textAlign: "center", color: "#FFFFFF", fontSize: 16, fontWeight: 900, letterSpacing: 2, textShadow: "0 3px 8px #001326" }}>ARUS DAN GELOMBANG EKSTREM MENGANCAM DARATAN</div>
         </>
       )}
 
@@ -297,14 +297,14 @@ export const EarthStopsRotating: React.FC = () => {
           <div style={{ position: "absolute", left: 0, right: 0, top: 885, display: "flex", justifyContent: "space-evenly" }}>
             <div style={{ width: 250, padding: "18px 10px", borderRadius: 12, background: "rgba(255,177,87,.15)", border: "1px solid rgba(255,190,110,.4)", textAlign: "center" }}>
               <div style={{ color: "#FFC477", fontSize: 22, fontWeight: 1000 }}>SIANG</div>
-              <div style={{ color: "#E7D8C6", fontSize: 13, marginTop: 5 }}>PANAS BERKEPANJANGAN</div>
+              <div style={{ color: "#E7D8C6", fontSize: 13, marginTop: 5 }}>BISA BERLANGSUNG BERBULAN-BULAN</div>
             </div>
             <div style={{ width: 250, padding: "18px 10px", borderRadius: 12, background: "rgba(112,151,255,.12)", border: "1px solid rgba(130,170,255,.4)", textAlign: "center" }}>
               <div style={{ color: "#A9C4FF", fontSize: 22, fontWeight: 1000 }}>MALAM</div>
-              <div style={{ color: "#D0DBF3", fontSize: 13, marginTop: 5 }}>GELAP BERKEPANJANGAN</div>
+              <div style={{ color: "#D0DBF3", fontSize: 13, marginTop: 5 }}>BISA BERLANGSUNG BERBULAN-BULAN</div>
             </div>
           </div>
-          <div style={{ position: "absolute", top: 1080, left: 55, right: 55, color: "#9CB6D8", textAlign: "center", fontSize: 13, letterSpacing: 1.5 }}>ILUSTRASI SKENARIO JIKA ROTASI BERHENTI TOTAL</div>
+          <div style={{ position: "absolute", top: 1080, left: 55, right: 55, color: "#9CB6D8", textAlign: "center", fontSize: 13, letterSpacing: 1.5 }}>BUMI TETAP MENGORBIT MATAHARI</div>
         </>
       )}
 
