@@ -436,6 +436,28 @@ async function loadOutputs(reset = true) {
     button.disabled = false;
   }
 }
+async function loadPreflight() {
+  const button = $("preflight-refresh");
+  const summary = $("preflight-summary");
+  const grid = $("preflight-checks");
+  button.disabled = true;
+  summary.textContent = "Checking local dependencies and provider configuration…";
+  try {
+    const report = await api("/api/system/preflight");
+    summary.textContent = `${report.status.replaceAll("-", " ")} · ${report.summary.ready} ready · ${report.summary.blocked} blocked · ${report.summary.warning} warnings · ${report.summary.notConfigured} not configured · checked ${formatDate(report.checkedAt)}`;
+    summary.className = `preflight-summary ${esc(report.status)}`;
+    grid.innerHTML = report.checks.map((item) => `<article class="preflight-card ${esc(item.status)}">
+      <div><strong>${esc(item.label)}</strong><span class="preflight-state">${esc(item.status.replaceAll("-", " "))}</span></div>
+      <p>${esc(item.message)}</p>
+    </article>`).join("");
+  } catch (error) {
+    summary.textContent = `Preflight failed: ${error.message}`;
+    grid.innerHTML = "";
+  } finally {
+    button.disabled = false;
+  }
+}
+
 async function refreshAll() {
   try { await Promise.all([loadSystemStatus(),loadOverview(),loadJobs(),loadBatches(),loadAssets(),loadOutputs()]); }
   catch (error) { showError(error); }
@@ -443,6 +465,7 @@ async function refreshAll() {
 $("create-job-form").addEventListener("submit",createMarketingJob);
 $("bulk-job-submit").addEventListener("click",createBulkMarketingJobs);
 $("refresh-button").addEventListener("click",refreshAll);
+$("preflight-refresh").addEventListener("click",loadPreflight);
 $("jobs-refresh").addEventListener("click",loadJobs);
 $("batches-refresh").addEventListener("click",loadBatches);
 $("close-batch-detail").addEventListener("click",() => $("batch-detail").classList.add("hidden"));
