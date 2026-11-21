@@ -15,7 +15,7 @@ import { BatchWorker } from "./BatchWorker";
 import { SqliteBatchJobQueue } from "./SqliteBatchJobQueue";
 import { FileWorkerHeartbeatStore, type WorkerHeartbeatStatus } from "./WorkerHeartbeatStore";
 import { runProductionPreflight } from "../dashboard/ProductionPreflight";
-import { assertProductionPreflightReady } from "./WorkerPreflightGate";
+import { assertProductionPreflightReady, assertTTSProviderReady } from "./WorkerPreflightGate";
 
 function requiredPath(name: string, fallback: string): string {
   const value = process.env[name]?.trim() || fallback;
@@ -67,6 +67,8 @@ const renderer = new RemotionCliRenderer({
   entryFile: process.env.REMOTION_ENTRY_FILE ?? "src/index.ts",
 });
 
+let productionPreflightReport: Awaited<ReturnType<typeof runProductionPreflight>> | undefined;
+
 const marketingVideoHandler = createMarketingVideoBatchHandler({
   textProvider: new OllamaTextGenerationProvider({
     baseUrl: process.env.OLLAMA_BASE_URL,
@@ -76,6 +78,12 @@ const marketingVideoHandler = createMarketingVideoBatchHandler({
     voice: process.env.EDGE_TTS_VOICE ?? "id-ID-ArdiNeural",
     lang: process.env.EDGE_TTS_LANG ?? "id-ID",
   }),
+  assertTTSProviderReady: (providerId) => {
+    if (!productionPreflightReport) {
+      throw new Error("Production preflight has not completed; refusing to start a TTS job.");
+    }
+    assertTTSProviderReady(productionPreflightReport, providerId);
+  },
   voiceoverProviders: {
     edge: new EdgeTTSProvider({
       voice: process.env.EDGE_TTS_VOICE ?? "id-ID-ArdiNeural",
@@ -178,6 +186,7 @@ void (async () => {
   try {
     process.stdout.write("[batch-worker] Running production preflight before accepting jobs...\\n");
     const preflight = await runProductionPreflight({ projectRoot: process.cwd() });
+    productionPreflightReport = preflight;
     for (const item of preflight.checks) {
       process.stdout.write(`[preflight] ${item.status.toUpperCase()} ${item.label}: ${item.message}\\n`);
     }
