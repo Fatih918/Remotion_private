@@ -150,7 +150,7 @@ function writeHeartbeat(status: WorkerHeartbeatStatus): Promise<void> {
       systemTotalBytes: totalmem(),
     },
   };
-  heartbeatWrite = heartbeatWrite.then(() => heartbeatStore.write(snapshot));
+  heartbeatWrite = heartbeatWrite.catch(() => undefined).then(() => heartbeatStore.write(snapshot));
   return heartbeatWrite;
 }
 
