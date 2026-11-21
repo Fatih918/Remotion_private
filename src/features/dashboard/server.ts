@@ -248,7 +248,7 @@ export function createProductionDashboardServer(options: ProductionDashboardOpti
         return;
       }
 
-      const retryMatch = pathname.match(/^\\/api\\/jobs\\/([0-9a-f-]{36})\\/retry$/i);
+      const retryMatch = pathname.match(/^\/api\/jobs\/([0-9a-f-]{36})\/retry$/i);
       if (request.method === "POST" && retryMatch) {
         assertSameOrigin(request);
         const current = queue.getById(retryMatch[1]);
