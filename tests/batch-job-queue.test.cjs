@@ -242,6 +242,20 @@ test("creates a batch group atomically and reports aggregate job status", async 
   });
 });
 
+test("scheduled batch jobs remain queued until their run time", async () => {
+  await withQueue(async (queue) => {
+    const runAt = new Date(Date.now() + 5 * 60_000).toISOString();
+    const { jobs } = queue.enqueueBatch([
+      { type: "render", payload: { index: 1 }, runAt },
+      { type: "render", payload: { index: 2 }, runAt },
+    ]);
+
+    assert.ok(jobs.every((job) => job.nextRunAt === runAt));
+    assert.equal(queue.claimNext("worker-1"), null);
+    assert.equal(queue.count("queued"), 2);
+  });
+});
+
 test("manual retry preserves the original batch association", async () => {
   await withQueue(async (queue) => {
     const { batch, jobs } = queue.enqueueBatch([
