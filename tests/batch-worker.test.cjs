@@ -202,6 +202,9 @@ test("worker validates disk threshold and paths", () => {
   assert.throws(() => new BatchWorker({
     queue, handlers: {}, diskPaths: [" "],
   }), /disk paths/);
+  assert.throws(() => new BatchWorker({
+    queue, handlers: {}, minAvailableDiskMb: 100,
+  }), /disk paths are required/);
 });
 
 test("worker fails closed when the disk-space probe errors", async () => {
