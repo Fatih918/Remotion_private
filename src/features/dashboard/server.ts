@@ -379,6 +379,18 @@ export function createProductionDashboardServer(options: ProductionDashboardOpti
         return;
       }
 
+      const batchCancelMatch = pathname.match(/^\\/api\\/batches\\/([0-9a-f-]{36})\\/cancel$/i);
+      if (request.method === "POST" && batchCancelMatch) {
+        const result = queue.cancelBatch(batchCancelMatch[1]);
+        if (!result) { sendError(response, 404, "Batch not found."); return; }
+        sendJson(response, 200, {
+          result,
+          batch: queue.getBatchById(batchCancelMatch[1]),
+          items: queue.getBatchJobs(batchCancelMatch[1]),
+        });
+        return;
+      }
+
       if (request.method === "GET" && pathname === "/api/overview") {
         const counts = Object.fromEntries(
           BATCH_JOB_STATUSES.map((status) => [status, queue.count(status)]),
