@@ -1,6 +1,7 @@
 export type TextToSpeechRequest = {
   text: string;
   outputPath: string;
+  signal?: AbortSignal;
 };
 
 export interface TextToSpeechProvider {
