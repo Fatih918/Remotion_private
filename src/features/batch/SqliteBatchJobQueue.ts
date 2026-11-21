@@ -268,7 +268,8 @@ export class SqliteBatchJobQueue {
     const totalJobs=asNumber(group.total_jobs,"batch.total_jobs");
     const p=this.database.prepare("SELECT COALESCE(AVG(progress),0) AS progress FROM batch_jobs WHERE batch_id = ?").get(id);
     const terminal=statusCounts.completed+statusCounts.failed+statusCounts.cancelled;
-    const status:BatchGroupStatus=terminal<totalJobs?(statusCounts.processing>0?"processing":"queued"):(statusCounts.failed>0&&statusCounts.completed>0?"mixed":statusCounts.failed>0?"failed":statusCounts.cancelled>0&&statusCounts.completed===0?"cancelled":"completed");
+    const terminalKinds=[statusCounts.completed,statusCounts.failed,statusCounts.cancelled].filter(count=>count>0).length;
+    const status:BatchGroupStatus=terminal<totalJobs?(statusCounts.processing>0?"processing":"queued"):terminalKinds>1?"mixed":statusCounts.failed>0?"failed":statusCounts.cancelled>0?"cancelled":"completed";
     return {id:asString(group.id,"batch.id"),createdAt:asString(group.created_at,"batch.created_at"),totalJobs,status,statusCounts,completedJobs:statusCounts.completed,progress:Math.round(asNumber(p?.progress,"batch.progress"))};
   }
 
