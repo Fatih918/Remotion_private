@@ -49,3 +49,8 @@ The UI refreshes automatically every 10 seconds. It is intentionally read-only f
 - No authentication is configured. The server is therefore restricted to loopback access.
 - Asset cards currently show catalog metadata, not generated thumbnails or media previews.
 - The queue uses Node's built-in `node:sqlite`; verify the actual Windows runtime before unattended production use.
+
+
+## Manual retry of failed jobs
+
+A failed job can be manually requeued from its job detail panel in the dashboard. Manual retry resets the attempt counter and progress, clears the previous terminal error state, and retains the original job payload and preset selection. The job then follows the normal worker pipeline, including QC and idempotent output recovery. Only jobs in the `failed` state can be manually retried; completed, cancelled, queued, and processing jobs cannot use this action.

@@ -148,3 +148,33 @@ test("validates job input, progress, pagination, and lease values", async () => 
     assert.throws(() => queue.list({ limit: 0 }), /limit/);
   });
 });
+
+
+test("manually requeues a terminal failed job and resets its attempt state", async () => {
+  await withQueue(async (queue) => {
+    const job = queue.enqueue({ type: "render", payload: { product: "demo" }, maxAttempts: 1 });
+    queue.claimNext("worker-1");
+    const failed = queue.fail(job.id, "worker-1", new Error("codec mismatch"));
+    assert.equal(failed.status, "failed");
+    assert.equal(failed.attempts, 1);
+    const retried = queue.retryFailed(job.id);
+    assert.equal(retried.status, "queued");
+    assert.equal(retried.attempts, 0);
+    assert.equal(retried.progress, 0);
+    assert.equal(retried.error, null);
+    assert.equal(retried.completedAt, null);
+    assert.deepEqual(retried.payload, { product: "demo" });
+    assert.ok(queue.getLogs(job.id).some((entry) => /Manual retry requested/.test(entry.message)));
+    const claimed = queue.claimNext("worker-2");
+    assert.equal(claimed.id, job.id);
+    assert.equal(claimed.attempts, 1);
+  });
+});
+
+test("manual retry rejects jobs that are not failed and returns null for unknown jobs", async () => {
+  await withQueue(async (queue) => {
+    const queued = queue.enqueue({ type: "render", payload: {} });
+    assert.throws(() => queue.retryFailed(queued.id), /Only failed jobs/);
+    assert.equal(queue.retryFailed("00000000-0000-4000-8000-000000000000"), null);
+  });
+});
