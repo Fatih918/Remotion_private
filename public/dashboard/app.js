@@ -232,7 +232,7 @@ async function loadBatchDetail(id) {
     ["Processing", batch.statusCounts.processing], ["Failed", batch.statusCounts.failed],
     ["Cancelled", batch.statusCounts.cancelled], ["Created", formatDate(batch.createdAt)],
   ];
-  const canCancel = batch.status === "queued" || batch.status === "processing";
+  const canCancel = data.items.some((job) => job.status === "queued" || (job.status === "processing" && !job.cancelRequested));
   $("batch-detail-meta").innerHTML = fields.map(([label,value]) => `<div class="meta-item"><span>${esc(label)}</span><strong>${esc(value)}</strong></div>`).join("")
     + (canCancel ? '<button id="cancel-batch" class="button secondary" type="button">Cancel remaining jobs</button>' : "");
   $("batch-action-message").textContent = "";
