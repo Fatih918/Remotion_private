@@ -101,7 +101,15 @@ export const RemotionRoot: React.FC = () => {
           textColor: "#FFFFFF",
         }}
       />
-      <Composition\n        id="EarthStopsRotating"\n        component={EarthStopsRotating}\n        durationInFrames={EARTH_STOPS_ROTATING_DURATION}\n        fps={EARTH_STOPS_ROTATING_FPS}\n        width={720}\n        height={1280}\n      />\n      <Folder name="Elements">
+      <Composition
+        id="EarthStopsRotating"
+        component={EarthStopsRotating}
+        durationInFrames={EARTH_STOPS_ROTATING_DURATION}
+        fps={EARTH_STOPS_ROTATING_FPS}
+        width={720}
+        height={1280}
+      />
+      <Folder name="Elements">
         <Composition
           id="Logo"
           component={Logo}
