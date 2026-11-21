@@ -83,6 +83,7 @@ export type MarketingVideoBatchDependencies = {
   textProvider: TextGenerationProvider;
   voiceoverProvider: TextToSpeechProvider;
   voiceoverProviders?: Partial<Record<TTSProviderId, TextToSpeechProvider>>;
+  assertTTSProviderReady?(providerId: TTSProviderId): void;
   subtitleProvider: SubtitleProvider;
   presets: PresetReader;
   outputManager: OutputWriter;
@@ -163,6 +164,8 @@ export function createMarketingVideoBatchHandler(
       context.reportProgress(100, "Recovered completed production output.");
       return committedOutput;
     }
+
+    dependencies.assertTTSProviderReady?.(payload.ttsProvider);
 
     const jobWorkspace = path.join(workspaceDirectory, jobId);
     const audioDirectory = path.join(publicDirectory, "voiceover", "batch", jobId);
