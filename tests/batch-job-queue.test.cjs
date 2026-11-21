@@ -223,12 +223,15 @@ test("creates a batch group atomically and reports aggregate job status", async 
     assert.equal(queue.getBatchJobs(result.batch.id).length, 3);
     assert.equal(queue.listBatches()[0].id, result.batch.id);
 
-    const first = queue.claimNext("worker-1");
-    queue.complete(first.id, "worker-1");
-    const second = queue.claimNext("worker-1");
-    queue.complete(second.id, "worker-1");
-    const third = queue.claimNext("worker-1");
-    queue.fail(third.id, "worker-1", new Error("render failed"));
+    for (const _job of result.jobs) {
+      const claimed = queue.claimNext("worker-1");
+      assert.ok(claimed);
+      if (claimed.maxAttempts === 1) {
+        queue.fail(claimed.id, "worker-1", new Error("render failed"));
+      } else {
+        queue.complete(claimed.id, "worker-1");
+      }
+    }
 
     const summary = queue.getBatchById(result.batch.id);
     assert.equal(summary.status, "mixed");

@@ -1,4 +1,6 @@
 import { freemem, totalmem } from "node:os";
+import { mkdirSync } from "node:fs";
+import { resolve } from "node:path";
 import { EdgeTTSProvider } from "../voiceover/EdgeTTSProvider";
 import { LocalPythonTTSProvider } from "../voiceover/LocalPythonTTSProvider";
 import { WhisperSubtitleProvider } from "../subtitles/WhisperSubtitleProvider";
@@ -27,6 +29,7 @@ const workerId = process.env.BATCH_WORKER_ID?.trim() || undefined;
 const pollIntervalMs = Number(process.env.BATCH_POLL_INTERVAL_MS ?? 1_000);
 const leaseMs = Number(process.env.BATCH_LEASE_MS ?? 60_000);
 const minAvailableMemoryMb = Number(process.env.BATCH_MIN_AVAILABLE_MEMORY_MB ?? 1_536);
+const minAvailableDiskMb = Number(process.env.BATCH_MIN_FREE_DISK_MB ?? 1_024);
 
 if (!Number.isSafeInteger(pollIntervalMs) || pollIntervalMs < 50) {
   throw new Error("BATCH_POLL_INTERVAL_MS must be an integer >= 50.");
@@ -36,6 +39,18 @@ if (!Number.isSafeInteger(leaseMs) || leaseMs < 1_000) {
 }
 if (!Number.isSafeInteger(minAvailableMemoryMb) || minAvailableMemoryMb < 0 || minAvailableMemoryMb > 1_048_576) {
   throw new Error("BATCH_MIN_AVAILABLE_MEMORY_MB must be an integer between 0 and 1048576.");
+}
+if (!Number.isSafeInteger(minAvailableDiskMb) || minAvailableDiskMb < 0 || minAvailableDiskMb > 1_048_576) {
+  throw new Error("BATCH_MIN_FREE_DISK_MB must be an integer between 0 and 1048576.");
+}
+
+const diskProbePaths = [...new Set([
+  resolve(workspaceDirectory),
+  resolve(outputDirectory),
+  resolve(publicDirectory, "voiceover", "batch"),
+])];
+for (const directory of diskProbePaths) {
+  mkdirSync(directory, { recursive: true });
 }
 
 const queue = new SqliteBatchJobQueue(queuePath, { maxConcurrent: 1 });
@@ -100,21 +115,27 @@ const worker = new BatchWorker({
   minAvailableMemoryMb,
   getAvailableMemoryBytes: freemem,
   onResourceWait: (availableMb, requiredMb) => {
-    process.stderr.write(`[batch-worker] Waiting for memory: ${availableMb} MB available; ${requiredMb} MB required.\\n`);
+    process.stderr.write(`[batch-worker] Waiting for memory: ${availableMb} MB available; ${requiredMb} MB required.\n`);
+  },
+  minAvailableDiskMb,
+  diskPaths: diskProbePaths,
+  onDiskSpaceWait: (path, availableMb, requiredMb) => {
+    process.stderr.write(`[batch-worker] Waiting for disk space at "${path}": ${availableMb} MB available; ${requiredMb} MB required.\n`);
   },
   onError: (error) => {
     const message = error instanceof Error ? error.stack ?? error.message : String(error);
-    process.stderr.write(`[batch-worker] ${message}\\n`);
+    process.stderr.write(`[batch-worker] ${message}\n`);
   },
 });
 
-process.stdout.write(`[batch-worker] System memory: ${Math.round(totalmem() / (1024 * 1024))} MB total; admission threshold: ${minAvailableMemoryMb} MB free.\\n`);
+process.stdout.write(`[batch-worker] System memory: ${Math.round(totalmem() / (1024 * 1024))} MB total; admission threshold: ${minAvailableMemoryMb} MB free.\n`);
+process.stdout.write(`[batch-worker] Disk admission threshold: ${minAvailableDiskMb} MB free on: ${diskProbePaths.join(", ")}.\n`);
 
 let shuttingDown = false;
 const shutdown = () => {
   if (shuttingDown) return;
   shuttingDown = true;
-  process.stdout.write("[batch-worker] Shutdown requested; waiting for the active job to finish.\\n");
+  process.stdout.write("[batch-worker] Shutdown requested; waiting for the active job to finish.\n");
   worker.stop();
 };
 process.once("SIGINT", shutdown);
@@ -122,10 +143,10 @@ process.once("SIGTERM", shutdown);
 
 worker.start()
   .catch((error: unknown) => {
-    process.stderr.write(`[batch-worker] Fatal error: ${error instanceof Error ? error.stack ?? error.message : String(error)}\\n`);
+    process.stderr.write(`[batch-worker] Fatal error: ${error instanceof Error ? error.stack ?? error.message : String(error)}\n`);
     process.exitCode = 1;
   })
   .finally(() => {
     queue.close();
-    process.stdout.write("[batch-worker] Stopped.\\n");
+    process.stdout.write("[batch-worker] Stopped.\n");
   });

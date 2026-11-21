@@ -89,7 +89,7 @@ test("worker marks a job cancelled when cancellation is requested", async () => 
   assert.equal(queue.calls.some(([name]) => name === "cancelled"), true);
   assert.equal(queue.calls.some(([name]) => name === "complete"), false);
 });
- 
+
 test("worker renews its lease while a handler runs without reporting progress", async () => {
   const queue = createQueue();
   const worker = new BatchWorker({
@@ -148,4 +148,75 @@ test("worker validates memory threshold configuration", () => {
   assert.throws(() => new BatchWorker({
     queue, handlers: {}, minAvailableMemoryMb: -1,
   }), /minimum available memory/);
+});
+
+test("worker does not claim jobs when any write volume is below the disk threshold", async () => {
+  const queue = createQueue();
+  let handlerCalled = false;
+  const waits = [];
+  const worker = new BatchWorker({
+    queue,
+    workerId: "worker-test",
+    minAvailableDiskMb: 1024,
+    diskPaths: ["H:/workspace", "D:/outputs"],
+    getAvailableDiskBytes: async (path) => path.startsWith("H:")
+      ? 512 * 1024 * 1024
+      : 4 * 1024 * 1024 * 1024,
+    onDiskSpaceWait: (...args) => waits.push(args),
+    handlers: { render: async () => { handlerCalled = true; } },
+  });
+  assert.equal(await worker.runOnce(), false);
+  assert.equal(queue.calls.length, 0);
+  assert.equal(handlerCalled, false);
+  assert.deepEqual(waits, [["H:/workspace", 512, 1024]]);
+});
+
+test("worker resumes after disk space recovers and reports each blocked period once", async () => {
+  const queue = createQueue();
+  let available = 512 * 1024 * 1024;
+  let waitCount = 0;
+  const worker = new BatchWorker({
+    queue,
+    workerId: "worker-test",
+    minAvailableDiskMb: 1024,
+    diskPaths: ["H:/workspace"],
+    getAvailableDiskBytes: async () => available,
+    onDiskSpaceWait: () => { waitCount += 1; },
+    handlers: { render: async () => undefined },
+  });
+  assert.equal(await worker.runOnce(), false);
+  assert.equal(await worker.runOnce(), false);
+  assert.equal(waitCount, 1);
+  available = 2 * 1024 * 1024 * 1024;
+  assert.equal(await worker.runOnce(), true);
+  available = 512 * 1024 * 1024;
+  assert.equal(await worker.runOnce(), false);
+  assert.equal(waitCount, 2);
+});
+
+test("worker validates disk threshold and paths", () => {
+  const queue = createQueue();
+  assert.throws(() => new BatchWorker({
+    queue, handlers: {}, minAvailableDiskMb: -1,
+  }), /minimum available disk space/);
+  assert.throws(() => new BatchWorker({
+    queue, handlers: {}, diskPaths: [" "],
+  }), /disk paths/);
+  assert.throws(() => new BatchWorker({
+    queue, handlers: {}, minAvailableDiskMb: 100,
+  }), /disk paths are required/);
+});
+
+test("worker fails closed when the disk-space probe errors", async () => {
+  const queue = createQueue();
+  const worker = new BatchWorker({
+    queue,
+    workerId: "worker-test",
+    minAvailableDiskMb: 100,
+    diskPaths: ["H:/workspace"],
+    getAvailableDiskBytes: async () => { throw new Error("disk probe failed"); },
+    handlers: { render: async () => undefined },
+  });
+  await assert.rejects(worker.runOnce(), /disk probe failed/);
+  assert.equal(queue.calls.length, 0);
 });

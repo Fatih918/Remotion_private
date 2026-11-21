@@ -1,5 +1,6 @@
 import { freemem } from "node:os";
 import { randomUUID } from "node:crypto";
+import { statfs } from "node:fs/promises";
 import type { BatchJob } from "./SqliteBatchJobQueue";
 
 export type WorkerQueue = {
@@ -35,6 +36,10 @@ export type BatchWorkerOptions = {
   minAvailableMemoryMb?: number;
   getAvailableMemoryBytes?: () => number;
   onResourceWait?: (availableMemoryMb: number, requiredMemoryMb: number) => void;
+  minAvailableDiskMb?: number;
+  diskPaths?: string[];
+  getAvailableDiskBytes?: (path: string) => Promise<number>;
+  onDiskSpaceWait?: (path: string, availableDiskMb: number, requiredDiskMb: number) => void;
 };
 
 export class BatchWorker {
@@ -48,6 +53,11 @@ export class BatchWorker {
   private readonly minAvailableMemoryMb: number;
   private readonly getAvailableMemoryBytes: () => number;
   private readonly onResourceWait: (availableMemoryMb: number, requiredMemoryMb: number) => void;
+  private readonly minAvailableDiskMb: number;
+  private readonly diskPaths: string[];
+  private readonly getAvailableDiskBytes: (path: string) => Promise<number>;
+  private readonly onDiskSpaceWait: (path: string, availableDiskMb: number, requiredDiskMb: number) => void;
+  private readonly diskBlockedPaths = new Set<string>();
   private resourceBlocked = false;
   private running = false;
 
@@ -62,9 +72,25 @@ export class BatchWorker {
     this.minAvailableMemoryMb = options.minAvailableMemoryMb ?? 0;
     this.getAvailableMemoryBytes = options.getAvailableMemoryBytes ?? freemem;
     this.onResourceWait = options.onResourceWait ?? (() => undefined);
+    this.minAvailableDiskMb = options.minAvailableDiskMb ?? 0;
+    this.diskPaths = [...new Set(options.diskPaths ?? [])];
+    this.getAvailableDiskBytes = options.getAvailableDiskBytes ?? (async (path) => {
+      const filesystem = await statfs(path);
+      return Number(filesystem.bavail) * Number(filesystem.bsize);
+    });
+    this.onDiskSpaceWait = options.onDiskSpaceWait ?? (() => undefined);
 
     if (!Number.isSafeInteger(this.minAvailableMemoryMb) || this.minAvailableMemoryMb < 0 || this.minAvailableMemoryMb > 1_048_576) {
       throw new Error("Batch worker minimum available memory must be an integer between 0 and 1048576 MB.");
+    }
+    if (!Number.isSafeInteger(this.minAvailableDiskMb) || this.minAvailableDiskMb < 0 || this.minAvailableDiskMb > 1_048_576) {
+      throw new Error("Batch worker minimum available disk space must be an integer between 0 and 1048576 MB.");
+    }
+    if (this.diskPaths.some((path) => typeof path !== "string" || !path.trim())) {
+      throw new Error("Batch worker disk paths must be non-empty strings.");
+    }
+    if (this.minAvailableDiskMb > 0 && this.diskPaths.length === 0) {
+      throw new Error("Batch worker disk paths are required when disk-space admission is enabled.");
     }
     if (!this.workerId.trim()) throw new Error("Batch worker ID is required.");
     if (!Number.isSafeInteger(this.pollIntervalMs) || this.pollIntervalMs < 50) {
@@ -91,6 +117,28 @@ export class BatchWorker {
       return false;
     }
     this.resourceBlocked = false;
+
+    if (this.minAvailableDiskMb > 0) {
+      let diskBlocked = false;
+      for (const path of this.diskPaths) {
+        const availableBytes = await this.getAvailableDiskBytes(path);
+        if (!Number.isFinite(availableBytes) || availableBytes < 0) {
+          throw new Error(`Available disk-space probe returned an invalid value for "${path}".`);
+        }
+        const availableMb = Math.floor(availableBytes / (1024 * 1024));
+        if (availableMb < this.minAvailableDiskMb) {
+          diskBlocked = true;
+          if (!this.diskBlockedPaths.has(path)) {
+            this.onDiskSpaceWait(path, availableMb, this.minAvailableDiskMb);
+          }
+          this.diskBlockedPaths.add(path);
+        } else {
+          this.diskBlockedPaths.delete(path);
+        }
+      }
+      if (diskBlocked) return false;
+    }
+
     const job = this.queue.claimNext(this.workerId, this.leaseMs);
     if (!job) return false;
 
