@@ -105,6 +105,7 @@
           <div class="job-form bulk-job-form">
             <div class="section-heading"><div><p class="eyebrow">MASS PRODUCTION</p><h3>Bulk create videos</h3></div><span class="muted">Up to 50 jobs per request</span></div>
             <p class="muted">Paste a JSON array of brief objects. Every brief uses the selected template preset and TTS engine above. The whole submission is validated before any job is queued.</p>
+            <label>Schedule batch (optional)<input id="bulk-run-at" type="datetime-local" /><small class="muted">Leave empty to queue immediately. Uses your computer's local time.</small></label>
             <label>Briefs JSON<textarea id="bulk-briefs-json" rows="12" spellcheck="false" placeholder='[
   {
     "brandName": "Brand A",
