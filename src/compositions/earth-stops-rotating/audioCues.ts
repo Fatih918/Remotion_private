@@ -39,10 +39,13 @@ const VOICEOVER_RANGES = [
 export const getBackgroundMusicVolume = (frame: number): number => {
   const fadeIn = Math.min(1, Math.max(0, frame / 45));
   const fadeOut = Math.min(1, Math.max(0, (1350 - frame) / 75));
-  const hasVoiceover = VOICEOVER_RANGES.some(
-    ([start, end]) => frame >= start && frame < end,
-  );
-  const targetVolume = hasVoiceover ? 0.13 : 0.2;
+  const narrationWeight = VOICEOVER_RANGES.reduce((weight, [start, end]) => {
+    const attack = Math.min(1, Math.max(0, (frame - start) / 6));
+    const release = Math.min(1, Math.max(0, (end - frame) / 6));
+
+    return Math.max(weight, Math.min(attack, release));
+  }, 0);
+  const targetVolume = 0.2 - 0.07 * narrationWeight;
 
   return targetVolume * fadeIn * fadeOut;
 };
