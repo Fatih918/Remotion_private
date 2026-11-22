@@ -1,47 +1,20 @@
 import React from "react";
 import {
   AbsoluteFill,
-  Audio,
-  Sequence,
   interpolate,
   spring,
-  staticFile,
   useCurrentFrame,
 } from "remotion";
+import { EarthStopsRotatingAudio } from "./earth-stops-rotating/EarthStopsRotatingAudio";
+import {
+  EARTH_STOPS_ROTATING_DURATION,
+  EARTH_STOPS_ROTATING_FPS,
+} from "./earth-stops-rotating/timeline";
 
-export const EARTH_STOPS_ROTATING_FPS = 30;
-export const EARTH_STOPS_ROTATING_DURATION = 45 * EARTH_STOPS_ROTATING_FPS;
-
-
-const VOICEOVER_CUES = [
-  { file: "01-hook.wav", from: 0, durationSeconds: 2.24 },
-  { file: "02-rotation.wav", from: 112, durationSeconds: 2.96 },
-  { file: "03-sudden-stop.wav", from: 255, durationSeconds: 2.96 },
-  { file: "04-inertia.wav", from: 405, durationSeconds: 4.16 },
-  { file: "05-speed.wav", from: 585, durationSeconds: 4.8 },
-  { file: "06-ocean.wav", from: 765, durationSeconds: 3.92 },
-  { file: "07-day-night.wav", from: 930, durationSeconds: 4.96 },
-  { file: "08-ending.wav", from: 1110, durationSeconds: 4.8 },
-] as const;
-
-const EarthStopsRotatingVoiceover: React.FC = () => (
-  <>
-    {VOICEOVER_CUES.map((cue) => (
-      <Sequence
-        key={cue.file}
-        from={cue.from}
-        durationInFrames={Math.ceil(
-          cue.durationSeconds * EARTH_STOPS_ROTATING_FPS,
-        )}
-      >
-        <Audio
-          src={staticFile(`audio/earth-stops-rotating/${cue.file}`)}
-          volume={1}
-        />
-      </Sequence>
-    ))}
-  </>
-);
+export {
+  EARTH_STOPS_ROTATING_DURATION,
+  EARTH_STOPS_ROTATING_FPS,
+} from "./earth-stops-rotating/timeline";
 
 type Cue = {
   start: number;
@@ -277,7 +250,7 @@ export const EarthStopsRotating: React.FC = () => {
 
   return (
     <AbsoluteFill style={{ background: "radial-gradient(ellipse at 50% 42%, #173B63 0%, #091A31 42%, #030914 100%)", overflow: "hidden", fontFamily: "Arial, sans-serif" }}>
-      <EarthStopsRotatingVoiceover />
+      <EarthStopsRotatingAudio />
       <StarField />
       <div style={{ position: "absolute", inset: 0, opacity: .16, backgroundImage: "linear-gradient(rgba(125,185,235,.16) 1px, transparent 1px), linear-gradient(90deg, rgba(125,185,235,.16) 1px, transparent 1px)", backgroundSize: "72px 72px", maskImage: "linear-gradient(transparent, black 18%, black 82%, transparent)" }} />
       <Hud frame={frame} label={label} />
