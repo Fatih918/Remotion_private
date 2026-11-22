@@ -1,4 +1,4 @@
-import { EARTH_STOPS_ROTATING_FPS } from "../EarthStopsRotating";
+import { EARTH_STOPS_ROTATING_FPS } from "./timeline";
 
 export const EARTH_AUDIO_FILES = {
   backgroundMusic: "audio/earth-stops-rotating/bgm-ambient-cinematic.wav",
