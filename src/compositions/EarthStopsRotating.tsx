@@ -6,11 +6,6 @@ import {
   useCurrentFrame,
 } from "remotion";
 import { EarthStopsRotatingAudio } from "./earth-stops-rotating/EarthStopsRotatingAudio";
-import {
-  EARTH_STOPS_ROTATING_DURATION,
-  EARTH_STOPS_ROTATING_FPS,
-} from "./earth-stops-rotating/timeline";
-
 export {
   EARTH_STOPS_ROTATING_DURATION,
   EARTH_STOPS_ROTATING_FPS,
