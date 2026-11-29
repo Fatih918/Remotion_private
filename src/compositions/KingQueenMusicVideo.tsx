@@ -7,12 +7,12 @@ import {
   staticFile,
   useCurrentFrame,
 } from "remotion";
+import { KING_QUEEN_LYRICS } from "./king-queen-lyrics";
 
 const FPS = 30;
 export const KING_QUEEN_DURATION = 5082;
 const BPM = 123.046875;
 const BEAT_FRAMES = (FPS * 60) / BPM;
-const BAR_FRAMES = BEAT_FRAMES * 4;
 const clamp = {
   extrapolateLeft: "clamp" as const,
   extrapolateRight: "clamp" as const,
@@ -34,67 +34,106 @@ const PALETTES: Palette[] = [
   { background: "#D9D5CE", foreground: "#151515", accent: "#E64B4F", secondary: "#A49C91" },
 ];
 
-const WORDS = [
-  ["KING", "QUEEN", "CROWN", "THRONE"],
-  ["CHOOSE", "YOUR", "FIGHTER", "NOW"],
-  ["WHO", "TAKES", "THE", "CROWN"],
-  ["ONE", "BEAT", "TWO", "SIDES"],
-  ["ROYAL", "BLOOD", "ROYAL", "RHYTHM"],
-  ["MAKE", "YOUR", "MOVE", "TONIGHT"],
-  ["NO", "RULES", "NO", "MERCY"],
-  ["KING", "VS", "QUEEN", "ROUND"],
-  ["THE", "FINAL", "CHOICE", "IS YOURS"],
-  ["CROWN", "UP", "STAND", "OUT"],
-  ["CHOOSE", "YOUR", "FIGHTER", "AGAIN"],
-  ["LONG", "LIVE", "THE", "ROYAL"],
-] as const;
-
-const getPalette = (bar: number): Palette => PALETTES[Math.floor(bar / 8) % PALETTES.length];
-
-const getPhrase = (bar: number) => WORDS[Math.floor(bar / 2) % WORDS.length];
+const getPalette = (cueIndex: number): Palette =>
+  PALETTES[Math.floor(Math.max(0, cueIndex) / 4) % PALETTES.length];
 
 const beatPulse = (frame: number) => {
   const phase = ((frame - 2 + BEAT_FRAMES) % BEAT_FRAMES) / BEAT_FRAMES;
   return Math.pow(Math.max(0, 1 - phase / 0.72), 3);
 };
 
-const TextSlab: React.FC<{
+type LyricTransition =
+  | "slide-up"
+  | "scale-pop"
+  | "mask-wipe"
+  | "slide-side"
+  | "rotate-in"
+  | "tracking"
+  | "glitch";
+
+const TRANSITIONS: readonly LyricTransition[] = [
+  "slide-up",
+  "mask-wipe",
+  "scale-pop",
+  "slide-side",
+  "rotate-in",
+  "tracking",
+  "glitch",
+];
+
+const LyricText: React.FC<{
   text: string;
-  color: string;
-  accent: string;
+  cueIndex: number;
   frame: number;
-  beat: number;
-  bar: number;
-}> = ({ text, color, accent, frame, beat, bar }) => {
-  const localBeat = ((frame - 2 + BEAT_FRAMES) % BEAT_FRAMES) / BEAT_FRAMES;
-  const pulse = beatPulse(frame);
-  const direction = beat % 2 === 0 ? 1 : -1;
-  const enter = interpolate(localBeat, [0, 0.22, 1], [72, 0, -10], {
+  cueStartFrame: number;
+  palette: Palette;
+}> = ({ text, cueIndex, frame, cueStartFrame, palette }) => {
+  const elapsed = Math.max(0, frame - cueStartFrame);
+  const progress = interpolate(elapsed, [0, 15], [0, 1], {
     ...clamp,
-    easing: Easing.out(Easing.back(1.35)),
+    easing: Easing.out(Easing.cubic),
   });
-  const scale = 0.88 + pulse * 0.18;
-  const rotate = direction * (1 - localBeat) * (bar % 2 === 0 ? -2.5 : 2.5);
+  const transition = TRANSITIONS[cueIndex % TRANSITIONS.length];
+  const direction = cueIndex % 2 === 0 ? 1 : -1;
+  const glitch = elapsed < 7 ? 1 - elapsed / 7 : 0;
+  const fontSize = Math.max(58, Math.min(112, 1500 / Math.max(13, text.length)));
+
+  let transform = "translate3d(0, 0, 0)";
+  let clipPath = "inset(0 0 0 0)";
+  const opacity = progress;
+  let letterSpacing = "-0.045em";
+  let filter = "none";
+
+  switch (transition) {
+    case "slide-up":
+      transform = `translate3d(0, ${(1 - progress) * 105}px, 0)`;
+      break;
+    case "scale-pop":
+      transform = `scale(${0.72 + progress * 0.28})`;
+      filter = `blur(${(1 - progress) * 9}px)`;
+      break;
+    case "mask-wipe":
+      clipPath = `inset(0 ${(1 - progress) * 100}% 0 0)`;
+      transform = `translate3d(${(1 - progress) * direction * 24}px, 0, 0)`;
+      break;
+    case "slide-side":
+      transform = `translate3d(${(1 - progress) * direction * 190}px, 0, 0)`;
+      break;
+    case "rotate-in":
+      transform = `perspective(900px) rotateX(${(1 - progress) * -24}deg) rotateZ(${(1 - progress) * direction * 5}deg) scale(${0.94 + progress * 0.06})`;
+      break;
+    case "tracking":
+      letterSpacing = `${(1 - progress) * 0.24 - 0.045}em`;
+      transform = `scale(${0.96 + progress * 0.04})`;
+      break;
+    case "glitch":
+      transform = `translate3d(${Math.sin(elapsed * 2.4) * 12 * glitch}px, ${Math.cos(elapsed * 1.7) * 5 * glitch}px, 0)`;
+      filter = `blur(${glitch * 1.5}px)`;
+      break;
+  }
 
   return (
     <div
       style={{
         position: "absolute",
-        left: 90,
-        right: 90,
+        left: 150,
+        right: 150,
         top: "50%",
-        transform: `translateY(calc(-50% + ${enter}px)) scale(${scale}) rotate(${rotate}deg)`,
-        transformOrigin: "center",
+        transform: `translateY(-50%) ${transform}`,
+        clipPath,
+        opacity,
+        filter,
         textAlign: "center",
-        color,
+        color: palette.foreground,
         fontFamily: "Arial Black, Impact, sans-serif",
-        fontSize: text.length > 9 ? 142 : text.length > 6 ? 190 : 238,
+        fontSize,
         fontWeight: 1000,
-        letterSpacing: text.length > 8 ? -8 : -12,
-        lineHeight: 0.82,
-        whiteSpace: "nowrap",
-        textShadow: pulse > 0.35 ? `0 0 ${12 + pulse * 36}px ${accent}55` : "none",
-        WebkitTextStroke: `${pulse > 0.7 ? 2 : 0}px ${accent}`,
+        letterSpacing,
+        lineHeight: 1.04,
+        whiteSpace: "normal",
+        overflowWrap: "anywhere",
+        textShadow: `0 8px 0 ${palette.accent}22`,
+        WebkitTextStroke: "0.5px currentColor",
       }}
     >
       {text}
@@ -105,11 +144,11 @@ const TextSlab: React.FC<{
 const KineticBackdrop: React.FC<{
   frame: number;
   palette: Palette;
-  bar: number;
   beat: number;
-}> = ({ frame, palette, bar, beat }) => {
+  cueIndex: number;
+}> = ({ frame, palette, beat, cueIndex }) => {
   const pulse = beatPulse(frame);
-  const rotation = frame * (bar % 2 === 0 ? 0.035 : -0.035);
+  const rotation = frame * (cueIndex % 2 === 0 ? 0.035 : -0.035);
   const size = 480 + pulse * 150;
   const slashOffset = ((frame * 17) % 2400) - 240;
 
@@ -158,7 +197,7 @@ const KineticBackdrop: React.FC<{
           top: 105,
           height: 3,
           background: palette.accent,
-          transform: `scaleX(${0.2 + ((frame % BAR_FRAMES) / BAR_FRAMES) * 0.8})`,
+          transform: `scaleX(${0.2 + ((frame % BEAT_FRAMES) / BEAT_FRAMES) * 0.8})`,
           transformOrigin: "left",
         }}
       />
@@ -173,17 +212,17 @@ const KineticBackdrop: React.FC<{
           opacity: 0.28,
         }}
       />
-      {Array.from({ length: 16 }, (_, i) => {
-        const active = (i + bar + beat) % 4 === 0;
+      {Array.from({ length: 24 }, (_, index) => {
+        const active = (index + beat + cueIndex) % 4 === 0;
         return (
           <div
-            key={i}
+            key={index}
             style={{
               position: "absolute",
-              left: 54 + i * 26,
+              left: 54 + index * 34,
               bottom: 76,
-              width: 12,
-              height: 12 + (active ? pulse * 46 : (i % 3) * 5),
+              width: 16,
+              height: 10 + (active ? pulse * 48 : (index % 3) * 5),
               background: active ? palette.accent : palette.foreground,
               opacity: active ? 0.95 : 0.22,
               transform: `scaleY(${1 + pulse * (active ? 1.4 : 0.2)})`,
@@ -196,16 +235,15 @@ const KineticBackdrop: React.FC<{
   );
 };
 
-const MicroTypography: React.FC<{
+const OverlayTypography: React.FC<{
   frame: number;
   palette: Palette;
-  bar: number;
-  beat: number;
-  word: string;
-}> = ({ frame, palette, bar, beat, word }) => {
+  cueIndex: number;
+}> = ({ frame, palette, cueIndex }) => {
   const pulse = beatPulse(frame);
-  const sideWord = beat % 2 === 0 ? "ROYAL" : "RHYTHM";
-  const ticker = ["SELECT", "LOCK IN", "FIGHT", "REPEAT"][(beat + bar) % 4];
+  const seconds = Math.floor(frame / FPS);
+  const minutesLabel = String(Math.floor(seconds / 60)).padStart(2, "0");
+  const secondsLabel = String(seconds % 60).padStart(2, "0");
 
   return (
     <>
@@ -221,7 +259,7 @@ const MicroTypography: React.FC<{
           letterSpacing: 5,
         }}
       >
-        K&Q / TEXT IN MOTION
+        KING & QUEEN / LYRIC EDIT
       </div>
       <div
         style={{
@@ -235,7 +273,7 @@ const MicroTypography: React.FC<{
           letterSpacing: 4,
         }}
       >
-        {String(Math.floor(frame / FPS)).padStart(3, "0")} : {String(frame % FPS).padStart(2, "0")}
+        {minutesLabel}:{secondsLabel} / 123 BPM
       </div>
       <div
         style={{
@@ -244,13 +282,12 @@ const MicroTypography: React.FC<{
           left: 62,
           color: palette.accent,
           fontFamily: "Arial Black, Arial, sans-serif",
-          fontSize: 26,
+          fontSize: 25,
           fontWeight: 1000,
           letterSpacing: 5,
-          transform: `translateX(${(1 - pulse) * (beat % 2 === 0 ? -18 : 18)}px)`,
         }}
       >
-        {sideWord}
+        LYRIC {String(cueIndex + 1).padStart(2, "0")}
       </div>
       <div
         style={{
@@ -264,7 +301,7 @@ const MicroTypography: React.FC<{
           letterSpacing: 4,
         }}
       >
-        {ticker} / 0{(bar % 8) + 1}
+        CHOOSE YOUR FIGHTER
       </div>
       <div
         style={{
@@ -278,7 +315,7 @@ const MicroTypography: React.FC<{
           letterSpacing: 3,
         }}
       >
-        {word} — CHOOSE YOUR FIGHTER
+        TEXT IN MOTION / {String(cueIndex + 1).padStart(2, "0")} OF {KING_QUEEN_LYRICS.length}
       </div>
       <div
         style={{
@@ -290,9 +327,10 @@ const MicroTypography: React.FC<{
           fontSize: 22,
           fontWeight: 1000,
           letterSpacing: 4,
+          opacity: 0.8 + pulse * 0.2,
         }}
       >
-        123 BPM
+        K&Q
       </div>
     </>
   );
@@ -300,26 +338,29 @@ const MicroTypography: React.FC<{
 
 export const KingQueenMusicVideo: React.FC = () => {
   const frame = useCurrentFrame();
-  const beatPosition = Math.max(0, (frame - 2) / BEAT_FRAMES);
-  const beat = Math.floor(beatPosition) % 4;
-  const bar = Math.floor(beatPosition / 4);
-  const localBeat = beatPosition - Math.floor(beatPosition);
-  const phrase = getPhrase(bar);
-  const word = phrase[beat] ?? "KING";
-  const palette = getPalette(bar);
+  const timeSeconds = frame / FPS;
+  let cueIndex = -1;
+
+  for (let index = 0; index < KING_QUEEN_LYRICS.length; index += 1) {
+    if (timeSeconds >= KING_QUEEN_LYRICS[index].start) {
+      cueIndex = index;
+    } else {
+      break;
+    }
+  }
+
+  const beat = Math.floor(Math.max(0, (frame - 2) / BEAT_FRAMES)) % 4;
+  const safeCueIndex = Math.max(0, cueIndex);
+  const palette = getPalette(safeCueIndex);
   const pulse = beatPulse(frame);
   const flashOpacity = interpolate(pulse, [0.55, 1], [0, 0.18], clamp);
-  const cut = Math.floor(frame / (BEAT_FRAMES / 2));
-  const cutWord = WORDS[Math.floor(cut / 8) % WORDS.length][Math.floor(cut / 2) % 4];
-  const transitionScale = interpolate(localBeat, [0, 0.12, 1], [0.97, 1.015, 1], {
-    ...clamp,
-    easing: Easing.out(Easing.cubic),
-  });
+  const cue = cueIndex >= 0 ? KING_QUEEN_LYRICS[cueIndex] : null;
+  const cueStartFrame = cue ? Math.ceil(cue.start * FPS) : 0;
 
   return (
     <AbsoluteFill style={{ backgroundColor: palette.background, overflow: "hidden" }}>
       <Audio src={staticFile("audio/king-and-queen.mp3")} volume={1} />
-      <KineticBackdrop frame={frame} palette={palette} bar={bar} beat={beat} />
+      <KineticBackdrop frame={frame} palette={palette} beat={beat} cueIndex={safeCueIndex} />
       <div
         style={{
           position: "absolute",
@@ -329,52 +370,16 @@ export const KingQueenMusicVideo: React.FC = () => {
           mixBlendMode: "screen",
         }}
       />
-      <div
-        style={{
-          position: "absolute",
-          inset: 0,
-          transform: `scale(${transitionScale})`,
-          transformOrigin: "center",
-        }}
-      >
-        <TextSlab
-          text={word}
-          color={palette.foreground}
-          accent={palette.accent}
+      {cue ? (
+        <LyricText
+          text={cue.text}
+          cueIndex={cueIndex}
           frame={frame}
-          beat={beat}
-          bar={bar}
+          cueStartFrame={cueStartFrame}
+          palette={palette}
         />
-        <div
-          style={{
-            position: "absolute",
-            left: 0,
-            right: 0,
-            top: "50%",
-            height: 2,
-            background: palette.accent,
-            opacity: 0.4 + pulse * 0.6,
-            transform: `translateY(${-170 + pulse * 340}px) scaleX(${0.25 + pulse * 0.75})`,
-          }}
-        />
-        <div
-          style={{
-            position: "absolute",
-            left: "50%",
-            top: "50%",
-            transform: `translate(-50%, -50%) rotate(${(beat % 2 === 0 ? -1 : 1) * (1 - localBeat) * 12}deg)`,
-            color: palette.accent,
-            fontFamily: "Arial Black, Arial, sans-serif",
-            fontSize: 34,
-            fontWeight: 1000,
-            letterSpacing: 8,
-            opacity: 0.65,
-          }}
-        >
-          {cutWord}
-        </div>
-      </div>
-      <MicroTypography frame={frame} palette={palette} bar={bar} beat={beat} word={word} />
+      ) : null}
+      <OverlayTypography frame={frame} palette={palette} cueIndex={safeCueIndex} />
       <div
         style={{
           position: "absolute",
