@@ -80,7 +80,7 @@ const LyricText: React.FC<{
 
   let transform = "translate3d(0, 0, 0)";
   let clipPath = "inset(0 0 0 0)";
-  let opacity = progress;
+  const opacity = progress;
   let letterSpacing = "-0.045em";
   let filter = "none";
 
