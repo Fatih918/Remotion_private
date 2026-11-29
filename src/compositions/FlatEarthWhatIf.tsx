@@ -60,20 +60,20 @@ const GlobeVisual: React.FC<{ frame: number }> = ({ frame }) => {
     <div style={{ position: "absolute", left: "50%", top: "48%", width: 420, height: 420, marginLeft: -210, marginTop: -210, transform: `scale(${breathe})`, filter: `drop-shadow(0 0 42px ${theme.colors.primary}44)` }}>
       <svg width="420" height="420" viewBox="0 0 420 420">
         <defs>
-          <radialGradient id="flat-globe-ocean" cx="32%" cy="26%" r="75%"><stop offset="0%" stopColor="#65D9EA"/><stop offset="55%" stopColor={theme.colors.ocean}/><stop offset="100%" stopColor="#061329"/></radialGradient>
+          <radialGradient id="flat-globe-ocean" cx="32%" cy="26%" r="75%"><stop offset="0%" stopColor="${theme.colors.ice}"/><stop offset="55%" stopColor={theme.colors.ocean}/><stop offset="100%" stopColor="${theme.colors.oceanDeep}"/></radialGradient>
           <clipPath id="flat-globe-clip"><circle cx="210" cy="210" r="188"/></clipPath>
         </defs>
         <circle cx="210" cy="210" r="188" fill="url(#flat-globe-ocean)" />
         <g clipPath="url(#flat-globe-clip)" transform={`rotate(${rotate} 210 210)`}>
           <path d="M60 112 L94 76 143 84 165 112 151 146 178 166 154 194 119 202 101 237 74 211 52 169Z" fill={theme.colors.land}/>
-          <path d="M152 216 L190 224 207 266 187 304 175 354 145 326 130 280Z" fill="#3C8E79"/>
-          <path d="M220 88 L260 67 305 83 329 111 365 123 354 157 317 161 290 188 260 166 229 178 207 137Z" fill="#63B99A"/>
+          <path d="M152 216 L190 224 207 266 187 304 175 354 145 326 130 280Z" fill="${theme.colors.landDark}"/>
+          <path d="M220 88 L260 67 305 83 329 111 365 123 354 157 317 161 290 188 260 166 229 178 207 137Z" fill="${theme.colors.landLight}"/>
           <path d="M235 195 L276 180 311 205 315 244 289 276 279 321 251 334 224 292 211 249Z" fill={theme.colors.land}/>
-          <path d="M342 282 L379 267 404 294 392 329 359 341 338 314Z" fill="#6BBE9A"/>
-          <path d="M28 210 Q210 180 392 210 M28 272 Q210 242 392 272" fill="none" stroke="#C4F3FF" strokeOpacity=".25" strokeWidth="3"/>
+          <path d="M342 282 L379 267 404 294 392 329 359 341 338 314Z" fill="${theme.colors.landAlt}"/>
+          <path d="M28 210 Q210 180 392 210 M28 272 Q210 242 392 272" fill="none" stroke="${theme.colors.mapLine}" strokeOpacity=".25" strokeWidth="3"/>
         </g>
         <circle cx="210" cy="210" r="188" fill="none" stroke={theme.colors.primary} strokeWidth="4"/>
-        <ellipse cx="210" cy="210" rx="76" ry="188" fill="none" stroke="#D7F5FF" strokeOpacity=".35" strokeWidth="2"/>
+        <ellipse cx="210" cy="210" rx="76" ry="188" fill="none" stroke="${theme.colors.highlight}" strokeOpacity=".35" strokeWidth="2"/>
       </svg>
     </div>
   );
@@ -84,13 +84,13 @@ const DiscVisual: React.FC<{ frame: number }> = ({ frame }) => {
   const spin = interpolate(frame, [0, 180], [-7, 4], { easing: theme.ease.inOut, ...clamp });
   return (
     <div style={{ position: "absolute", left: "50%", top: "49%", width: 500, height: 330, marginLeft: -250, marginTop: -165, transform: `translateY(${lift}px) rotateX(58deg) rotateZ(${spin}deg)`, transformStyle: "preserve-3d", filter: `drop-shadow(0 36px 38px ${theme.colors.primary}30)` }}>
-      <div style={{ position: "absolute", inset: 0, borderRadius: "50%", background: `radial-gradient(ellipse at 35% 28%, #4C9BB7, ${theme.colors.ocean} 52%, #07162D 100%)`, border: `5px solid ${theme.colors.primary}`, boxShadow: `inset 0 -22px 30px #02081788, 0 0 34px ${theme.colors.primary}44` }}>
-        <div style={{ position: "absolute", inset: "12%", border: "2px solid #C5E9FF55", borderRadius: "50%" }} />
-        <div style={{ position: "absolute", inset: "28% 8%", borderTop: "2px solid #C5E9FF55", borderBottom: "2px solid #C5E9FF55", borderRadius: "50%" }} />
+      <div style={{ position: "absolute", inset: 0, borderRadius: "50%", background: `radial-gradient(ellipse at 35% 28%, ${theme.colors.oceanMid}, ${theme.colors.ocean} 52%, ${theme.colors.deep} 100%)`, border: `5px solid ${theme.colors.primary}`, boxShadow: `inset 0 -22px 30px ${theme.colors.shadow}88, 0 0 34px ${theme.colors.primary}44` }}>
+        <div style={{ position: "absolute", inset: "12%", border: "2px solid ${theme.colors.mapLine}55", borderRadius: "50%" }} />
+        <div style={{ position: "absolute", inset: "28% 8%", borderTop: "2px solid ${theme.colors.mapLine}55", borderBottom: "2px solid ${theme.colors.mapLine}55", borderRadius: "50%" }} />
         <div style={{ position: "absolute", left: "48%", top: "18%", width: "25%", height: "25%", background: theme.colors.land, borderRadius: "60% 30% 55% 40%" }} />
-        <div style={{ position: "absolute", left: "24%", top: "42%", width: "18%", height: "22%", background: "#69B99A", borderRadius: "40% 60% 35% 55%" }} />
+        <div style={{ position: "absolute", left: "24%", top: "42%", width: "18%", height: "22%", background: "${theme.colors.landLight}", borderRadius: "40% 60% 35% 55%" }} />
       </div>
-      <div style={{ position: "absolute", left: "50%", top: "96%", transform: "translateX(-50%)", width: 500, height: 28, borderRadius: "50%", background: "#020817", filter: "blur(20px)", opacity: 0.8 }} />
+      <div style={{ position: "absolute", left: "50%", top: "96%", transform: "translateX(-50%)", width: 500, height: 28, borderRadius: "50%", background: "${theme.colors.shadow}", filter: "blur(20px)", opacity: 0.8 }} />
     </div>
   );
 };
@@ -100,7 +100,7 @@ const GravityVisual: React.FC<{ frame: number }> = ({ frame }) => {
   return (
     <svg viewBox="0 0 720 640" width="100%" height="100%" style={{ position: "absolute", inset: 0 }}>
       <circle cx="360" cy="320" r="150" fill={theme.colors.ocean} stroke={theme.colors.primary} strokeWidth="4" />
-      <ellipse cx="360" cy="320" rx="150" ry="44" fill="none" stroke="#B9E7FF66" strokeWidth="2"/>
+      <ellipse cx="360" cy="320" rx="150" ry="44" fill="none" stroke="${theme.colors.mapLine}66" strokeWidth="2"/>
       {Array.from({ length: 12 }, (_, i) => {
         const a = (i / 12) * Math.PI * 2;
         const x1 = 360 + Math.cos(a) * 185;
