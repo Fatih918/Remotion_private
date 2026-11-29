@@ -38,7 +38,8 @@
     "qc": "tsc --module commonjs --moduleResolution node --target ES2022 --strict --esModuleInterop --skipLibCheck --rootDir src --outDir .workflow-build src/features/qc/run-qc.ts && node .workflow-build/features/qc/run-qc.js",
     "dashboard": "tsc --module commonjs --moduleResolution node --target ES2022 --strict --esModuleInterop --skipLibCheck --rootDir src --outDir .workflow-build src/features/dashboard/start-dashboard.ts && node .workflow-build/features/dashboard/start-dashboard.js",
     "generate:voiceover": "tsc --module commonjs --moduleResolution node --target ES2022 --strict --esModuleInterop --skipLibCheck --rootDir src --outDir .workflow-build src/features/workflow/generate-marketing-voiceover.ts && node .workflow-build/features/workflow/generate-marketing-voiceover.js",
-    "worker": "tsc --module commonjs --moduleResolution node --target ES2022 --strict --esModuleInterop --skipLibCheck --rootDir src --outDir .workflow-build src/features/batch/start-batch-worker.ts && node .workflow-build/features/batch/start-batch-worker.js"
+    "worker": "tsc --module commonjs --moduleResolution node --target ES2022 --strict --esModuleInterop --skipLibCheck --rootDir src --outDir .workflow-build src/features/batch/start-batch-worker.ts && node .workflow-build/features/batch/start-batch-worker.js",
+    "generate:flat-earth-audio": "node scripts/generate-flat-earth-audio.mjs"
   },
   "allowScripts": {
     "esbuild": false
