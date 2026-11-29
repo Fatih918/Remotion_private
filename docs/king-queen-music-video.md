@@ -1,13 +1,15 @@
-# King & Queen — Anime Music Video
+# King & Queen — Kinetic Typography Music Video
 
-This Remotion composition turns the supplied **King and Queen x Choose Your Fighter** track into a full-length kinetic typography / anime-character music visual.
+This Remotion composition turns the supplied **King and Queen x Choose Your Fighter** track into a text-only kinetic typography music video. Character illustrations have been removed.
 
 ## Visual direction
 
 - 16:9 editorial motion-graphics layout based on the supplied reference video.
-- Alternating paper, charcoal, and red scenes; oversized typography; thin technical frame details; UI labels; particles and a beat-reactive waveform.
-- Original vector anime-style King and Queen characters are drawn in the composition, so no third-party character artwork is required.
-- Scene changes are arranged around the track's approximate 123 BPM pulse. The music itself is not modified.
+- Alternating paper, charcoal, red, and muted-purple palettes.
+- Oversized typography, rapid word changes, scale/position/rotation transitions, graphic slashes, grids, circles, frame details, and rhythmic bar indicators.
+- The main word changes on each beat; supporting typography and accent elements animate on beat subdivisions.
+- Beat timing is based on analysis of the supplied MP3: approximately 123.046875 BPM, with a measured duration of 169.378 seconds.
+- This is beat-grid synchronization, not lyric transcription or sample-accurate audio-reactive analysis.
 
 ## Add the supplied audio
 
@@ -33,4 +35,4 @@ npx remotion render src/index.ts KingQueenMusicVideo out/king-queen-music-video.
 - Duration: 5,082 frames (169.4 seconds)
 - Audio source: `public/audio/king-and-queen.mp3`
 
-The duration is aligned to the supplied MP3's measured duration (169.378 seconds, rounded up to the next 30 FPS frame). Run a local render and inspect the final audio tail before publishing.
+The composition duration is aligned to the supplied MP3's measured duration, rounded up to the next 30 FPS frame. Run a local render and inspect the full timeline and final audio tail before publishing.
