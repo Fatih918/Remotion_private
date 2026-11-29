@@ -85,8 +85,8 @@ const DiscVisual: React.FC<{ frame: number }> = ({ frame }) => {
   return (
     <div style={{ position: "absolute", left: "50%", top: "49%", width: 500, height: 330, marginLeft: -250, marginTop: -165, transform: `translateY(${lift}px) rotateX(58deg) rotateZ(${spin}deg)`, transformStyle: "preserve-3d", filter: `drop-shadow(0 36px 38px ${theme.colors.primary}30)` }}>
       <div style={{ position: "absolute", inset: 0, borderRadius: "50%", background: `radial-gradient(ellipse at 35% 28%, ${theme.colors.oceanMid}, ${theme.colors.ocean} 52%, ${theme.colors.deep} 100%)`, border: `5px solid ${theme.colors.primary}`, boxShadow: `inset 0 -22px 30px ${theme.colors.shadow}88, 0 0 34px ${theme.colors.primary}44` }}>
-        <div style={{ position: "absolute", inset: "12%", border: "2px solid ${theme.colors.mapLine}55", borderRadius: "50%" }} />
-        <div style={{ position: "absolute", inset: "28% 8%", borderTop: "2px solid ${theme.colors.mapLine}55", borderBottom: "2px solid ${theme.colors.mapLine}55", borderRadius: "50%" }} />
+        <div style={{ position: "absolute", inset: "12%", border: `2px solid ${theme.colors.mapLine}55`, borderRadius: "50%" }} />
+        <div style={{ position: "absolute", inset: "28% 8%", borderTop: `2px solid ${theme.colors.mapLine}55`, borderBottom: `2px solid ${theme.colors.mapLine}55`, borderRadius: "50%" }} />
         <div style={{ position: "absolute", left: "48%", top: "18%", width: "25%", height: "25%", background: theme.colors.land, borderRadius: "60% 30% 55% 40%" }} />
         <div style={{ position: "absolute", left: "24%", top: "42%", width: "18%", height: "22%", background: theme.colors.landLight, borderRadius: "40% 60% 35% 55%" }} />
       </div>
