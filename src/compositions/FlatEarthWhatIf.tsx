@@ -25,16 +25,17 @@ type Scene = {
 };
 
 const SCENES: Scene[] = [
+  // Scene boundaries follow the approved ElevenLabs narration timestamps.
+  // Voice-over remains one continuous audio track across the full composition.
   { start: 0, end: 180, eyebrow: "EKSPERIMEN PIKIRAN", title: "BAGAIMANA JIKA", subtitle: "BUMI SEBENARNYA DATAR?", visual: "globe", accent: "DATAR?" },
-  { start: 180, end: 360, eyebrow: "SKENARIO HIPOTETIS", title: "BUKAN BOLA.", subtitle: "TAPI SEBUAH CAKRAM RAKSASA.", visual: "disc", accent: "CAKRAM" },
-  { start: 360, end: 540, eyebrow: "MASALAH PERTAMA", title: "GRAVITASI", subtitle: "TIDAK AKAN SESERHANA ITU.", visual: "gravity", accent: "GRAVITASI" },
-  { start: 540, end: 720, eyebrow: "MASALAH KEDUA", title: "LANGIT HARUS", subtitle: "MENJELASKAN SEMUA ZONA WAKTU.", visual: "sky", accent: "ZONA WAKTU" },
-  { start: 720, end: 900, eyebrow: "MASALAH KETIGA", title: "SATELIT DAN GPS", subtitle: "HARUS BEKERJA DENGAN MODEL YANG SAMA.", visual: "satellite", accent: "GPS" },
-  { start: 900, end: 1080, eyebrow: "MASALAH KEEMPAT", title: "RUTE GLOBAL", subtitle: "HARUS COCOK PADA SATU PETA.", visual: "routes", accent: "RUTE GLOBAL" },
-  { start: 1080, end: 1260, eyebrow: "UJI PENGAMATAN", title: "BUKTI DI DEPAN MATA", subtitle: "GERHANA, CAKRAWALA, DAN LANGIT.", visual: "evidence", accent: "BUKTI" },
-  { start: 1260, end: 1440, eyebrow: "KESIMPULAN ILMIAH", title: "BUMI BUKAN DATAR", subtitle: "BENTUKNYA HAMPIR BULAT: OBLATE SPHEROID.", visual: "reveal", accent: "HAMPIR BULAT" },
-  { start: 1440, end: 1620, eyebrow: "INTINYA", title: "JIKA BUMI DATAR,", subtitle: "KITA HARUS MENULIS ULANG FISIKA.", visual: "gravity", accent: "FISIKA" },
-  { start: 1620, end: 1800, eyebrow: "TERUS PERTANYAKAN", title: "UJI GAGASANNYA.", subtitle: "JANGAN BERHENTI PADA KLAIMNYA.", visual: "globe", accent: "UJI" },
+  { start: 180, end: 360, eyebrow: "BAYANGKAN DUNIA INI", title: "SEBUAH CAKRAM", subtitle: "DENGAN MANUSIA DI ATAS PERMUKAANNYA.", visual: "disc", accent: "CAKRAM" },
+  { start: 360, end: 570, eyebrow: "MASALAH PERTAMA", title: "GRAVITASI", subtitle: "ARAH TARIKANNYA BERUBAH DEKAT TEPI.", visual: "gravity", accent: "GRAVITASI" },
+  { start: 570, end: 780, eyebrow: "MASALAH KEDUA", title: "MATAHARI DAN WAKTU", subtitle: "BAGAIMANA SIANG, MALAM, DAN ZONA WAKTU?", visual: "sky", accent: "WAKTU" },
+  { start: 780, end: 990, eyebrow: "MASALAH KETIGA", title: "SATELIT DAN GPS", subtitle: "ORBIT DAN SINYAL HARUS BISA DIJELASKAN.", visual: "satellite", accent: "GPS" },
+  { start: 990, end: 1170, eyebrow: "MASALAH KEEMPAT", title: "RUTE PENERBANGAN", subtitle: "GEOMETRINYA HARUS TETAP KONSISTEN.", visual: "routes", accent: "PENERBANGAN" },
+  { start: 1170, end: 1380, eyebrow: "UJI PENGAMATAN", title: "BUKTI BISA DIUJI", subtitle: "HORIZON, GERHANA, DAN PENGUKURAN GEODETIK.", visual: "evidence", accent: "BUKTI" },
+  { start: 1380, end: 1590, eyebrow: "KESIMPULAN ILMIAH", title: "BUMI HAMPIR BULAT", subtitle: "SEDIKIT PEPAT DI BAGIAN KUTUB.", visual: "reveal", accent: "BULAT" },
+  { start: 1590, end: 1800, eyebrow: "PENUTUP", title: "UJI GAGASANNYA.", subtitle: "JANGAN BERHENTI PADA KLAIMNYA.", visual: "globe", accent: "UJI" },
 ];
 
 const clamp = { extrapolateLeft: "clamp" as const, extrapolateRight: "clamp" as const };
