@@ -242,6 +242,40 @@ const WordText: React.FC<{
   );
 };
 
+const ContinuityShape: React.FC<{
+  frame: number;
+  palette: Palette;
+  wordIndex: number;
+}> = ({ frame, palette, wordIndex }) => {
+  // One persistent accent object carries visual continuity between word cues.
+  // Its geometry reacts to the measured song beat; it is never remounted.
+  const pulse = beatPulse(frame);
+  const beatPhase = ((frame - 2) % BEAT_FRAMES + BEAT_FRAMES) % BEAT_FRAMES / BEAT_FRAMES;
+  const width = 220 + pulse * 250 + (wordIndex % 3) * 34;
+  const height = 8 + pulse * 5;
+  const rotation = Math.sin(beatPhase * Math.PI * 2) * 5;
+  const travel = Math.sin((frame / FPS) * 0.7) * 26;
+
+  return (
+    <div
+      aria-hidden
+      style={{
+        position: "absolute",
+        left: "50%",
+        top: "50%",
+        width,
+        height,
+        borderRadius: 999,
+        backgroundColor: palette.accent,
+        opacity: 0.72,
+        transform: `translate(-50%, 168px) translateX(${travel}px) rotate(${rotation}deg) scaleX(${0.72 + pulse * 0.5})`,
+        transformOrigin: "center",
+        pointerEvents: "none",
+      }}
+    />
+  );
+};
+
 const KineticBackdrop: React.FC<{
   frame: number;
   palette: Palette;
@@ -466,6 +500,7 @@ export const KingQueenMusicVideo: React.FC = () => {
           mixBlendMode: "screen",
         }}
       />
+      <ContinuityShape frame={frame} palette={palette} wordIndex={safeWordIndex} />
       {cue ? <WordText cue={cue} frame={frame} palette={palette} /> : null}
       <OverlayTypography
         frame={frame}
