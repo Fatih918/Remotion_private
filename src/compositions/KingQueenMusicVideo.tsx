@@ -13,6 +13,7 @@ const FPS = 30;
 export const KING_QUEEN_DURATION = 5082;
 const BPM = 123.046875;
 const BEAT_FRAMES = (FPS * 60) / BPM;
+const FINAL_WORD_SEQUENCE_SECONDS = 2.6;
 const clamp = {
   extrapolateLeft: "clamp" as const,
   extrapolateRight: "clamp" as const,
@@ -34,15 +35,110 @@ const PALETTES: Palette[] = [
   { background: "#D9D5CE", foreground: "#151515", accent: "#E64B4F", secondary: "#A49C91" },
 ];
 
-const getPalette = (cueIndex: number): Palette =>
-  PALETTES[Math.floor(Math.max(0, cueIndex) / 4) % PALETTES.length];
+const getPalette = (lineIndex: number): Palette =>
+  PALETTES[Math.floor(Math.max(0, lineIndex) / 4) % PALETTES.length];
 
 const beatPulse = (frame: number) => {
   const phase = ((frame - 2 + BEAT_FRAMES) % BEAT_FRAMES) / BEAT_FRAMES;
   return Math.pow(Math.max(0, 1 - phase / 0.72), 3);
 };
 
-type LyricTransition =
+type WordCue = {
+  text: string;
+  startFrame: number;
+  endFrame: number;
+  wordIndex: number;
+  lineIndex: number;
+  isEmphasis: boolean;
+};
+
+const EMPHASIS_WORDS = new Set([
+  "lover",
+  "fighter",
+  "designer",
+  "butterfly",
+  "tiger",
+  "queen",
+  "queens",
+  "sword",
+  "throne",
+  "champagne",
+  "royalty",
+  "fire",
+  "stronger",
+]);
+
+const countSyllables = (token: string): number => {
+  const word = token.toLowerCase().replace(/[^a-z]/g, "");
+  if (!word) return 1;
+  const groups = word.match(/[aeiouy]+/g);
+  let count = groups?.length ?? 1;
+  if (word.length > 3 && word.endsWith("e") && !word.endsWith("le")) count -= 1;
+  return Math.max(1, count);
+};
+
+const buildWordCues = (): WordCue[] => {
+  const cues: WordCue[] = [];
+
+  KING_QUEEN_LYRICS.forEach((line, lineIndex) => {
+    const tokens = line.text.trim().split(/\s+/);
+    const lineStartFrame = Math.ceil(line.start * FPS);
+    const nextLine = KING_QUEEN_LYRICS[lineIndex + 1];
+    const lineEndFrame = nextLine
+      ? Math.ceil(nextLine.start * FPS)
+      : lineStartFrame + Math.round(FINAL_WORD_SEQUENCE_SECONDS * FPS);
+    const availableFrames = Math.max(tokens.length, lineEndFrame - lineStartFrame);
+    const weights = tokens.map(countSyllables);
+    const totalWeight = weights.reduce((total, weight) => total + weight, 0);
+    let elapsedWeight = 0;
+
+    tokens.forEach((token, tokenIndex) => {
+      const startFrame =
+        lineStartFrame + Math.round((availableFrames * elapsedWeight) / totalWeight);
+      elapsedWeight += weights[tokenIndex];
+      const endFrame =
+        lineStartFrame + Math.round((availableFrames * elapsedWeight) / totalWeight);
+      const cleanWord = token.toLowerCase().replace(/^[^a-z]+|[^a-z]+$/g, "");
+
+      cues.push({
+        text: token,
+        startFrame,
+        endFrame: Math.max(startFrame + 1, endFrame),
+        wordIndex: cues.length,
+        lineIndex,
+        isEmphasis: EMPHASIS_WORDS.has(cleanWord),
+      });
+    });
+  });
+
+  return cues;
+};
+
+const WORD_CUES = buildWordCues();
+
+const getWordCueAtFrame = (frame: number): WordCue | null => {
+  let low = 0;
+  let high = WORD_CUES.length - 1;
+  let match: WordCue | null = null;
+
+  while (low <= high) {
+    const middle = Math.floor((low + high) / 2);
+    const cue = WORD_CUES[middle];
+
+    if (frame < cue.startFrame) {
+      high = middle - 1;
+    } else if (frame >= cue.endFrame) {
+      low = middle + 1;
+    } else {
+      match = cue;
+      break;
+    }
+  }
+
+  return match;
+};
+
+type WordTransition =
   | "slide-up"
   | "scale-pop"
   | "mask-wipe"
@@ -51,7 +147,7 @@ type LyricTransition =
   | "tracking"
   | "glitch";
 
-const TRANSITIONS: readonly LyricTransition[] = [
+const TRANSITIONS: readonly WordTransition[] = [
   "slide-up",
   "mask-wipe",
   "scale-pop",
@@ -61,54 +157,60 @@ const TRANSITIONS: readonly LyricTransition[] = [
   "glitch",
 ];
 
-const LyricText: React.FC<{
-  text: string;
-  cueIndex: number;
+const WordText: React.FC<{
+  cue: WordCue;
   frame: number;
-  cueStartFrame: number;
   palette: Palette;
-}> = ({ text, cueIndex, frame, cueStartFrame, palette }) => {
-  const elapsed = Math.max(0, frame - cueStartFrame);
-  const progress = interpolate(elapsed, [0, 15], [0, 1], {
+}> = ({ cue, frame, palette }) => {
+  const elapsed = Math.max(0, frame - cue.startFrame);
+  const duration = Math.max(1, cue.endFrame - cue.startFrame);
+  const enterFrames = Math.min(7, Math.max(3, Math.floor(duration * 0.55)));
+  const enterProgress = interpolate(elapsed, [0, enterFrames], [0, 1], {
     ...clamp,
     easing: Easing.out(Easing.cubic),
   });
-  const transition = TRANSITIONS[cueIndex % TRANSITIONS.length];
-  const direction = cueIndex % 2 === 0 ? 1 : -1;
-  const glitch = elapsed < 7 ? 1 - elapsed / 7 : 0;
-  const fontSize = Math.max(58, Math.min(112, 1500 / Math.max(13, text.length)));
+  const exitProgress = interpolate(
+    elapsed,
+    [Math.max(0, duration - 3), duration],
+    [1, 0],
+    clamp,
+  );
+  const progress = enterProgress;
+  const transition = TRANSITIONS[cue.wordIndex % TRANSITIONS.length];
+  const direction = cue.wordIndex % 2 === 0 ? 1 : -1;
+  const glitch = elapsed < 5 ? 1 - elapsed / 5 : 0;
+  const fontSize = Math.max(92, Math.min(238, 1750 / Math.max(4, cue.text.length)));
 
   let transform = "translate3d(0, 0, 0)";
   let clipPath = "inset(0 0 0 0)";
-  const opacity = progress;
-  let letterSpacing = "-0.045em";
+  let letterSpacing = "-0.055em";
   let filter = "none";
 
   switch (transition) {
     case "slide-up":
-      transform = `translate3d(0, ${(1 - progress) * 105}px, 0)`;
+      transform = `translate3d(0, ${(1 - progress) * 125}px, 0) scale(${0.92 + progress * 0.08})`;
       break;
     case "scale-pop":
-      transform = `scale(${0.72 + progress * 0.28})`;
-      filter = `blur(${(1 - progress) * 9}px)`;
+      transform = `scale(${0.55 + progress * 0.45})`;
+      filter = `blur(${(1 - progress) * 14}px)`;
       break;
     case "mask-wipe":
       clipPath = `inset(0 ${(1 - progress) * 100}% 0 0)`;
-      transform = `translate3d(${(1 - progress) * direction * 24}px, 0, 0)`;
+      transform = `translate3d(${(1 - progress) * direction * 42}px, 0, 0)`;
       break;
     case "slide-side":
-      transform = `translate3d(${(1 - progress) * direction * 190}px, 0, 0)`;
+      transform = `translate3d(${(1 - progress) * direction * 260}px, 0, 0) skewX(${(1 - progress) * direction * -12}deg)`;
       break;
     case "rotate-in":
-      transform = `perspective(900px) rotateX(${(1 - progress) * -24}deg) rotateZ(${(1 - progress) * direction * 5}deg) scale(${0.94 + progress * 0.06})`;
+      transform = `perspective(900px) rotateX(${(1 - progress) * -48}deg) rotateZ(${(1 - progress) * direction * 12}deg) scale(${0.82 + progress * 0.18})`;
       break;
     case "tracking":
-      letterSpacing = `${(1 - progress) * 0.24 - 0.045}em`;
-      transform = `scale(${0.96 + progress * 0.04})`;
+      letterSpacing = `${(1 - progress) * 0.34 - 0.055}em`;
+      transform = `scale(${0.88 + progress * 0.12})`;
       break;
     case "glitch":
-      transform = `translate3d(${Math.sin(elapsed * 2.4) * 12 * glitch}px, ${Math.cos(elapsed * 1.7) * 5 * glitch}px, 0)`;
-      filter = `blur(${glitch * 1.5}px)`;
+      transform = `translate3d(${Math.sin(elapsed * 3.1) * 18 * glitch}px, ${Math.cos(elapsed * 2.2) * 8 * glitch}px, 0) skewX(${Math.sin(elapsed * 4) * 8 * glitch}deg)`;
+      filter = `blur(${glitch * 2}px)`;
       break;
   }
 
@@ -116,27 +218,26 @@ const LyricText: React.FC<{
     <div
       style={{
         position: "absolute",
-        left: 150,
-        right: 150,
+        left: 100,
+        right: 100,
         top: "50%",
         transform: `translateY(-50%) ${transform}`,
         clipPath,
-        opacity,
+        opacity: enterProgress * exitProgress,
         filter,
         textAlign: "center",
-        color: palette.foreground,
+        color: cue.isEmphasis ? palette.accent : palette.foreground,
         fontFamily: "Arial Black, Impact, sans-serif",
         fontSize,
         fontWeight: 1000,
         letterSpacing,
-        lineHeight: 1.04,
-        whiteSpace: "normal",
-        overflowWrap: "anywhere",
-        textShadow: `0 8px 0 ${palette.accent}22`,
-        WebkitTextStroke: "0.5px currentColor",
+        lineHeight: 1,
+        whiteSpace: "nowrap",
+        textShadow: `0 10px 0 ${palette.accent}24`,
+        WebkitTextStroke: "1px currentColor",
       }}
     >
-      {text}
+      {cue.text}
     </div>
   );
 };
@@ -145,10 +246,10 @@ const KineticBackdrop: React.FC<{
   frame: number;
   palette: Palette;
   beat: number;
-  cueIndex: number;
-}> = ({ frame, palette, beat, cueIndex }) => {
+  lineIndex: number;
+}> = ({ frame, palette, beat, lineIndex }) => {
   const pulse = beatPulse(frame);
-  const rotation = frame * (cueIndex % 2 === 0 ? 0.035 : -0.035);
+  const rotation = frame * (lineIndex % 2 === 0 ? 0.035 : -0.035);
   const size = 480 + pulse * 150;
   const slashOffset = ((frame * 17) % 2400) - 240;
 
@@ -213,7 +314,7 @@ const KineticBackdrop: React.FC<{
         }}
       />
       {Array.from({ length: 24 }, (_, index) => {
-        const active = (index + beat + cueIndex) % 4 === 0;
+        const active = (index + beat + lineIndex) % 4 === 0;
         return (
           <div
             key={index}
@@ -238,8 +339,9 @@ const KineticBackdrop: React.FC<{
 const OverlayTypography: React.FC<{
   frame: number;
   palette: Palette;
-  cueIndex: number;
-}> = ({ frame, palette, cueIndex }) => {
+  wordIndex: number;
+  lineIndex: number;
+}> = ({ frame, palette, wordIndex, lineIndex }) => {
   const pulse = beatPulse(frame);
   const seconds = Math.floor(frame / FPS);
   const minutesLabel = String(Math.floor(seconds / 60)).padStart(2, "0");
@@ -259,7 +361,7 @@ const OverlayTypography: React.FC<{
           letterSpacing: 5,
         }}
       >
-        KING & QUEEN / LYRIC EDIT
+        KING & QUEEN / WORD EDIT
       </div>
       <div
         style={{
@@ -287,7 +389,7 @@ const OverlayTypography: React.FC<{
           letterSpacing: 5,
         }}
       >
-        LYRIC {String(cueIndex + 1).padStart(2, "0")}
+        WORD {String(wordIndex + 1).padStart(3, "0")}
       </div>
       <div
         style={{
@@ -301,7 +403,7 @@ const OverlayTypography: React.FC<{
           letterSpacing: 4,
         }}
       >
-        CHOOSE YOUR FIGHTER
+        LINE {String(lineIndex + 1).padStart(2, "0")} / {KING_QUEEN_LYRICS.length}
       </div>
       <div
         style={{
@@ -315,7 +417,7 @@ const OverlayTypography: React.FC<{
           letterSpacing: 3,
         }}
       >
-        TEXT IN MOTION / {String(cueIndex + 1).padStart(2, "0")} OF {KING_QUEEN_LYRICS.length}
+        ONE WORD AT A TIME / {String(wordIndex + 1).padStart(3, "0")} OF {WORD_CUES.length}
       </div>
       <div
         style={{
@@ -338,29 +440,23 @@ const OverlayTypography: React.FC<{
 
 export const KingQueenMusicVideo: React.FC = () => {
   const frame = useCurrentFrame();
-  const timeSeconds = frame / FPS;
-  let cueIndex = -1;
-
-  for (let index = 0; index < KING_QUEEN_LYRICS.length; index += 1) {
-    if (timeSeconds >= KING_QUEEN_LYRICS[index].start) {
-      cueIndex = index;
-    } else {
-      break;
-    }
-  }
-
+  const cue = getWordCueAtFrame(frame);
+  const safeLineIndex = cue?.lineIndex ?? 0;
+  const safeWordIndex = cue?.wordIndex ?? 0;
+  const palette = getPalette(safeLineIndex);
   const beat = Math.floor(Math.max(0, (frame - 2) / BEAT_FRAMES)) % 4;
-  const safeCueIndex = Math.max(0, cueIndex);
-  const palette = getPalette(safeCueIndex);
   const pulse = beatPulse(frame);
   const flashOpacity = interpolate(pulse, [0.55, 1], [0, 0.18], clamp);
-  const cue = cueIndex >= 0 ? KING_QUEEN_LYRICS[cueIndex] : null;
-  const cueStartFrame = cue ? Math.ceil(cue.start * FPS) : 0;
 
   return (
     <AbsoluteFill style={{ backgroundColor: palette.background, overflow: "hidden" }}>
       <Audio src={staticFile("audio/king-and-queen.mp3")} volume={1} />
-      <KineticBackdrop frame={frame} palette={palette} beat={beat} cueIndex={safeCueIndex} />
+      <KineticBackdrop
+        frame={frame}
+        palette={palette}
+        beat={beat}
+        lineIndex={safeLineIndex}
+      />
       <div
         style={{
           position: "absolute",
@@ -370,16 +466,13 @@ export const KingQueenMusicVideo: React.FC = () => {
           mixBlendMode: "screen",
         }}
       />
-      {cue ? (
-        <LyricText
-          text={cue.text}
-          cueIndex={cueIndex}
-          frame={frame}
-          cueStartFrame={cueStartFrame}
-          palette={palette}
-        />
-      ) : null}
-      <OverlayTypography frame={frame} palette={palette} cueIndex={safeCueIndex} />
+      {cue ? <WordText cue={cue} frame={frame} palette={palette} /> : null}
+      <OverlayTypography
+        frame={frame}
+        palette={palette}
+        wordIndex={safeWordIndex}
+        lineIndex={safeLineIndex}
+      />
       <div
         style={{
           position: "absolute",
