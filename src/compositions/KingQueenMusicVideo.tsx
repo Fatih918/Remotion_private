@@ -118,9 +118,9 @@ const AnimeFighter: React.FC<{
         height: 820,
         bottom: -45,
         filter: `drop-shadow(0 26px 38px rgba(0,0,0,.32)) drop-shadow(0 0 28px ${isKing ? "rgba(220,68,72," : "rgba(184,151,230,"}${glow * 0.32})`,
-        transform: `translateY(${bob}px)`,
-        opacity: active ? 1 : 0.42,
         ...style,
+        transform: `${typeof style?.transform === "string" ? style.transform : ""} translateY(${bob}px)`,
+        opacity: active ? 1 : 0.42,
       }}
     >
       <svg width="620" height="820" viewBox="0 0 500 700" fill="none">
@@ -232,25 +232,6 @@ const FrameDetails: React.FC<{ frame: number; chapter: Chapter; dark: boolean }>
         <div key={i} style={{ position: "absolute", width: 24, height: 24, left: i % 2 === 0 ? 18 : undefined, right: i % 2 === 1 ? 18 : undefined, top: i < 2 ? 18 : undefined, bottom: i >= 2 ? 18 : undefined, borderColor: "#E64B4F", borderStyle: "solid", borderWidth: i === 0 ? "2px 0 0 2px" : i === 1 ? "2px 2px 0 0" : i === 2 ? "0 0 2px 2px" : "0 2px 2px 0" }} />
       ))}
     </>
-  );
-};
-
-const ChapterTitle: React.FC<{ frame: number; chapter: Chapter; dark: boolean; index: number }> = ({ frame, chapter, dark, index }) => {
-  const local = Math.max(0, frame - chapter.start);
-  const enter = spring({ frame: local, fps: FPS, config: { damping: 18, stiffness: 110, mass: 0.8 } });
-  const fadeOut = interpolate(frame, [chapter.end - 16, chapter.end], [1, 0], clamp);
-  const accent = chapter.theme === "red" ? "#FFE9DE" : "#E64B4F";
-  const lines = chapter.title.split("\n");
-  return (
-    <div style={{ position: "absolute", left: 120, top: "50%", transform: `translateY(-50%) translateX(${(1 - enter) * (index % 2 === 0 ? -90 : 90)}px)`, opacity: Math.min(1, enter) * fadeOut, maxWidth: 980, zIndex: 8 }}>
-      <div style={{ fontFamily: "Arial, sans-serif", color: accent, fontSize: 22, fontWeight: 900, letterSpacing: 7, marginBottom: 28 }}>{chapter.eyebrow}</div>
-      <div style={{ fontFamily: "Arial Black, Arial, sans-serif", fontSize: index === 0 ? 108 : 142, fontWeight: 1000, lineHeight: 0.9, letterSpacing: -7, color: dark ? "#F7F4ED" : "#171717", whiteSpace: "pre-line", textShadow: dark ? "0 12px 38px rgba(0,0,0,.25)" : "none" }}>
-        {lines.map((line, i) => (
-          <div key={line} style={{ color: i === lines.length - 1 && index % 2 === 1 ? "#E64B4F" : undefined }}>{line}</div>
-        ))}
-      </div>
-      <div style={{ width: 220, height: 8, marginTop: 34, background: "#E64B4F", transform: `scaleX(${Math.max(0, enter)})`, transformOrigin: "left" }} />
-    </div>
   );
 };
 
