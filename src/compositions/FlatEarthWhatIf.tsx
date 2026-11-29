@@ -99,6 +99,7 @@ const GravityVisual: React.FC<{ frame: number }> = ({ frame }) => {
   const pulse = 1 + Math.sin(frame / 9) * 0.035;
   return (
     <svg viewBox="0 0 720 640" width="100%" height="100%" style={{ position: "absolute", inset: 0 }}>
+      <defs><marker id="gravity-inward-arrow" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0 0 L6 3 L0 6" fill="none" stroke={theme.colors.accent} strokeWidth="1.5"/></marker></defs>
       <circle cx="360" cy="320" r="150" fill={theme.colors.ocean} stroke={theme.colors.primary} strokeWidth="4" />
       <ellipse cx="360" cy="320" rx="150" ry="44" fill="none" stroke={theme.colors.mapLine} strokeWidth="2"/>
       {Array.from({ length: 12 }, (_, i) => {
@@ -107,12 +108,12 @@ const GravityVisual: React.FC<{ frame: number }> = ({ frame }) => {
         const y1 = 320 + Math.sin(a) * 185;
         const x2 = 360 + Math.cos(a) * 285;
         const y2 = 320 + Math.sin(a) * 285;
-        return <g key={i}><line x1={x1} y1={y1} x2={x2} y2={y2} stroke={theme.colors.accent} strokeWidth="4" opacity={0.75}/><circle cx={x2} cy={y2} r="7" fill={theme.colors.accent}/></g>;
+        return <g key={i}><line x1={x2} y1={y2} x2={x1} y2={y1} stroke={theme.colors.accent} strokeWidth="4" opacity={0.75} markerEnd="url(#gravity-inward-arrow)"/><circle cx={x2} cy={y2} r="7" fill={theme.colors.accent}/></g>;
       })}
       <g transform={`translate(360 320) scale(${pulse}) translate(-360 -320)`}>
         <circle cx="360" cy="320" r="10" fill={theme.colors.text}/>
       </g>
-      <text x="360" y="575" fill={theme.colors.muted} fontSize="18" textAnchor="middle" letterSpacing="3">ARAH TARIKAN GRAVITASI</text>
+      <text x="360" y="575" fill={theme.colors.muted} fontSize="18" textAnchor="middle" letterSpacing="3">KOMPONEN TARIKAN MENGARAH KE PUSAT</text>
     </svg>
   );
 };
