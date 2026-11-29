@@ -15,6 +15,7 @@ import {
 import type { MarketingVideoProps } from "./schemas/marketing";
 import { EARTH_STOPS_ROTATING_DURATION, EARTH_STOPS_ROTATING_FPS, EarthStopsRotating } from "./compositions/EarthStopsRotating";
 import { KING_QUEEN_DURATION, KingQueenMusicVideo } from "./compositions/KingQueenMusicVideo";
+import { FLAT_EARTH_DURATION, FLAT_EARTH_FPS, FlatEarthWhatIf } from "./compositions/FlatEarthWhatIf";
 
 const VOICEOVER_FPS = 30;
 
@@ -107,6 +108,14 @@ export const RemotionRoot: React.FC = () => {
         component={EarthStopsRotating}
         durationInFrames={EARTH_STOPS_ROTATING_DURATION}
         fps={EARTH_STOPS_ROTATING_FPS}
+        width={720}
+        height={1280}
+      />
+      <Composition
+        id="FlatEarthWhatIf"
+        component={FlatEarthWhatIf}
+        durationInFrames={FLAT_EARTH_DURATION}
+        fps={FLAT_EARTH_FPS}
         width={720}
         height={1280}
       />
