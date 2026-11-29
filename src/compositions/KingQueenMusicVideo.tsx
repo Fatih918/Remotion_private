@@ -355,7 +355,7 @@ export const KingQueenMusicVideo: React.FC = () => {
   const pulse = beatPulse(frame);
   const flashOpacity = interpolate(pulse, [0.55, 1], [0, 0.18], clamp);
   const cue = cueIndex >= 0 ? KING_QUEEN_LYRICS[cueIndex] : null;
-  const cueStartFrame = cue ? Math.round(cue.start * FPS) : 0;
+  const cueStartFrame = cue ? Math.ceil(cue.start * FPS) : 0;
 
   return (
     <AbsoluteFill style={{ backgroundColor: palette.background, overflow: "hidden" }}>
