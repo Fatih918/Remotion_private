@@ -14,6 +14,7 @@ import {
 } from "./compositions/MarketingVideo";
 import type { MarketingVideoProps } from "./schemas/marketing";
 import { EARTH_STOPS_ROTATING_DURATION, EARTH_STOPS_ROTATING_FPS, EarthStopsRotating } from "./compositions/EarthStopsRotating";
+import { KING_QUEEN_DURATION, KingQueenMusicVideo } from "./compositions/KingQueenMusicVideo";
 
 const VOICEOVER_FPS = 30;
 
@@ -108,6 +109,14 @@ export const RemotionRoot: React.FC = () => {
         fps={EARTH_STOPS_ROTATING_FPS}
         width={720}
         height={1280}
+      />
+      <Composition
+        id="KingQueenMusicVideo"
+        component={KingQueenMusicVideo}
+        durationInFrames={KING_QUEEN_DURATION}
+        fps={30}
+        width={1920}
+        height={1080}
       />
       <Folder name="Elements">
         <Composition
