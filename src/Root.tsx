@@ -15,6 +15,7 @@ import {
 import type { MarketingVideoProps } from "./schemas/marketing";
 import { EARTH_STOPS_ROTATING_DURATION, EARTH_STOPS_ROTATING_FPS, EarthStopsRotating } from "./compositions/EarthStopsRotating";
 import { KING_QUEEN_DURATION, KingQueenMusicVideo } from "./compositions/KingQueenMusicVideo";
+import { FLAT_EARTH_DURATION, FLAT_EARTH_FPS, FlatEarthWhatIf } from "./compositions/FlatEarthWhatIf";
 
 const VOICEOVER_FPS = 30;
 
