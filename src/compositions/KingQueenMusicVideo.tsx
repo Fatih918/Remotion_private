@@ -4,7 +4,6 @@ import {
   Audio,
   Easing,
   interpolate,
-  spring,
   staticFile,
   useCurrentFrame,
 } from "remotion";
