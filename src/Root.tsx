@@ -112,6 +112,14 @@ export const RemotionRoot: React.FC = () => {
         height={1280}
       />
       <Composition
+        id="FlatEarthWhatIf"
+        component={FlatEarthWhatIf}
+        durationInFrames={FLAT_EARTH_DURATION}
+        fps={FLAT_EARTH_FPS}
+        width={720}
+        height={1280}
+      />
+      <Composition
         id="KingQueenMusicVideo"
         component={KingQueenMusicVideo}
         durationInFrames={KING_QUEEN_DURATION}
