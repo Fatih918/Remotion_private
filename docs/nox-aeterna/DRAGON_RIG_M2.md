@@ -1,48 +1,45 @@
-# Nox Aeterna — Dragon Rig Prototype (M2)
+# Nox Aeterna — Original Dragon Artwork Preservation (M2)
 
-## Goal
+## Decision
 
-Prove the frame-driven character rig before integrating the final dragon artwork into the main sequence. This prototype is intentionally independent of the existing `Dragon.svg`, which remains preserved as a visual reference and is not rig-ready.
+The first procedural dragon rig was rejected because its silhouette and anatomy did not match the committed `src/Medieval-fantasy/Dragon.svg`. It must not be used as the production dragon.
 
-## Composition
+The original SVG is the visual source of truth. Do not redraw, stylize, or replace its dragon with generic geometry.
 
-- Remotion composition ID: `NoxDragonRigPrototype`
-- Source: `src/compositions/NoxDragonRigPrototype.tsx`
-- Canvas: 1080 × 1920
-- Frame rate: 30 FPS
-- Duration: 180 frames (6 seconds)
+## Source asset facts
 
-## Semantic rig structure
+- ViewBox: `0 0 1224.6 1655.6`
+- 36 path elements inside one group.
+- The first path contains approximately 163 KB of path data and dominates the illustration.
+- The remaining 35 paths are small detail paths.
+- There are no semantic IDs identifying wings, head, torso, or tail.
 
-| Part | Pivot / control | Motion |
-|---|---|---|
-| Far wing | (465, 325) | Flaps with phase offset |
-| Near wing | (430, 340) | Flaps opposite the far wing |
-| Torso | Parent translation | Small vertical body bob |
-| Head | Local vertical offset | Subtle nod |
-| Tail | (280, 415) | Delayed follow-through |
-| Front / rear legs | Individual pivots | Small counter-motion |
+These facts mean the file cannot be safely rigged by assigning transforms to path indices. Path count is not equivalent to body-part count.
 
-All motion derives directly from `useCurrentFrame()`. There are no timers, autoplay timelines, or wall-clock dependencies. Rendering the same frame out of order must produce the same pose.
+## Revised implementation strategy
 
-## Current limitations
+1. Keep `Dragon.svg` unchanged as the canonical source.
+2. Produce a rendered reference preview at the composition's target aspect ratio and inspect the silhouette before authoring masks.
+3. Define semantic regions from the actual illustration: near wing, far wing, torso, head/neck, tail, and legs.
+4. Preserve the original artwork using extracted/clipped regions and overlap patches. Do not approximate those shapes with newly drawn dragon anatomy.
+5. Animate only after masks and joint pivots visually match the source at rest.
+6. Drive every transform from Remotion's frame clock. Avoid wall-clock animation and autoplay.
 
-- The dragon is a procedural silhouette study, not the final Nox Aeterna dragon illustration.
-- Engraving detail is deliberately restrained; final artwork still needs hand-authored semantic layers and consistent cross-hatching.
-- The wing geometry is a prototype and needs visual QA at upstroke, midstroke, and downstroke before acceptance.
-- The prototype tests articulated motion and frame determinism, not final scene composition, camera choreography, or fire interaction.
+## Why segmentation is not implemented yet
 
-## M2 acceptance checklist
+The dominant path is a compound path with no semantic boundaries. Without a visual reference and deliberate mask geometry, cutting it by guessed coordinates risks deleting details, creating seams, or changing the dragon's silhouette. The next code change must be based on a rendered view of the exact committed SVG.
 
-- [x] Semantic parts are explicit in source; no numeric path-index animation.
-- [x] Near and far wings have independent pivots and phase offsets.
-- [x] Body bob, head nod, tail follow-through, and leg motion are frame-derived.
-- [x] Original `Dragon.svg` remains untouched.
-- [ ] Render and inspect upstroke, midstroke, and downstroke stills.
-- [ ] Verify lint and TypeScript checks.
-- [ ] Verify a six-second MP4 render at concurrency 1.
-- [ ] Replace procedural geometry with final segmented engraving artwork after visual approval.
+## Acceptance criteria
 
-## Next step
+- [x] Reject the mismatched procedural placeholder.
+- [x] Preserve the original SVG unchanged.
+- [x] Document the source structure and segmentation constraints.
+- [ ] Render and inspect the exact original SVG.
+- [ ] Define mask boundaries and joint pivots against the visible artwork.
+- [ ] Verify the neutral pose reconstructs the original image with no visible seams.
+- [ ] Verify wing animation preserves silhouette and engraving detail.
+- [ ] Run lint, typecheck, and render QA before accepting M2.
 
-Run the prototype locally and review the three wing phases. Do not integrate this placeholder dragon into the final Nox Aeterna sequence until its silhouette, joints, and wing overlap are approved.
+## Next action
+
+Create a preview of the committed `Dragon.svg` and provide it for visual segmentation review. Do not invent mask coordinates before inspecting the exact artwork.
