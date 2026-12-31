@@ -16,6 +16,7 @@ import type { MarketingVideoProps } from "./schemas/marketing";
 import { EARTH_STOPS_ROTATING_DURATION, EARTH_STOPS_ROTATING_FPS, EarthStopsRotating } from "./compositions/EarthStopsRotating";
 import { KING_QUEEN_DURATION, KingQueenMusicVideo } from "./compositions/KingQueenMusicVideo";
 import { FLAT_EARTH_DURATION, FLAT_EARTH_FPS, FlatEarthWhatIf } from "./compositions/FlatEarthWhatIf";
+import { ANNO_MMXXVII_DURATION, ANNO_MMXXVII_FPS, AnnoMMXXVII } from "./compositions/AnnoMMXXVII";
 
 const VOICEOVER_FPS = 30;
 
@@ -127,6 +128,14 @@ export const RemotionRoot: React.FC = () => {
         width={1920}
         height={1080}
       />
+      <Composition
+        id="AnnoMMXXVII"
+        component={AnnoMMXXVII}
+        durationInFrames={ANNO_MMXXVII_DURATION}
+        fps={ANNO_MMXXVII_FPS}
+        width={1080}
+        height={1920}
+      />
       <Folder name="Elements">
         <Composition
           id="Logo"
@@ -154,16 +163,12 @@ export const RemotionRoot: React.FC = () => {
         />
       </Folder>
       <Composition
-        // You can take the "id" to render a video:
-        // bunx remotion render HelloWorld
         id="HelloWorld"
         component={HelloWorld}
         durationInFrames={150}
         fps={30}
         width={1920}
         height={1080}
-        // You can override these props for each render:
-        // https://www.remotion.dev/docs/parametrized-rendering
         defaultProps={{
           titleText: "Welcome to Remotion",
           titleColor: "#000000",
