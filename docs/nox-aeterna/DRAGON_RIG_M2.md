@@ -59,6 +59,44 @@ There are no wing layers or wing animation requirements for this artwork.
 - [ ] Verify subtle head, whisker, limb, and torso motion.
 - [ ] Run lint, typecheck, and render QA before accepting M2.
 
+
+## Visual segmentation review
+
+A white-background raster preview was generated from the exact source SVG and reviewed. The attached review overlay is a **coarse region map only**; its rectangles are visual envelopes, not final clip paths or mask contours.
+
+Approximate envelopes below are expressed in the original SVG viewBox coordinate system (`1224.6 × 1655.6`). They are useful for locating regions during the next contour-authoring pass, but must not be used directly as clipping geometry.
+
+| Region | Approximate SVG envelope | Rigging note |
+|---|---|---|
+| Head / mane | x 870–1191, y 612–993 | Keep skull, muzzle, horns, whiskers, and mane visually coherent. Prefer head as one assembly initially. |
+| Neck transition | x 626–953, y 775–1211 | Overlaps head/mane and torso; use hidden overlap under mane. |
+| Upper body coil | x 170–1034, y 61–531 | Continuous body contour; avoid a rectangular cut. |
+| Left body coil | x 143–531, y 476–1347 | Same continuous torso; candidate deformation region, not an independent rigid segment. |
+| Lower body coil | x 245–925, y 1157–1525 | Preserve continuous underside contour and scale cross-hatching. |
+| Tail tip / terminal plume | x 612–1034, y 20–218 | Separate only if its root can be isolated without severing adjacent body strokes. |
+| Leg 1 (upper-right) | x 885–1075, y 224–531 | Candidate limb assembly; locate attachment pivot from the original contour. |
+| Leg 2 (left-middle) | x 88–374, y 558–844 | Candidate limb assembly; retain overlap with body. |
+| Leg 3 (lower-left) | x 20–347, y 1279–1646 | Candidate limb assembly; keep foot/claws intact. |
+| Leg 4 (lower-right) | x 776–1211, y 1279–1593 | Candidate limb assembly; keep foot/claws intact. |
+
+### What the preview confirms
+
+- The head is on the right side of the composition, with the whiskers and mane extending rightward.
+- The long serpentine torso forms the dominant coiled silhouette.
+- Four legs are visible at upper-right, left-middle, lower-left, and lower-right.
+- The uppermost long pointed strokes are the tail/terminal plume region, not a pair of wings.
+- There is no wing anatomy in this source.
+
+### Mask authoring order
+
+1. Isolate each leg as a complete silhouette plus a small overlap patch hidden beneath the torso.
+2. Isolate the head/mane assembly only if its boundary can follow the existing contours; keep whiskers as static initially.
+3. Treat the torso as one continuous artwork layer for the first motion test. Test mesh/deformation on a duplicate before considering segmented torso pieces.
+4. Isolate the terminal tail/plume last; its relation to the upper coil must be checked at full resolution.
+5. Compare the neutral reconstruction against the original with a difference image. Any missing strokes, doubled strokes, or silhouette drift is a failure.
+
+The bounding envelopes above are deliberately not presented as finished masks. The source's dominant compound path still requires contour-level segmentation and overlap design.
+
 ## Current status
 
 The source artwork is now understood visually, but it is **not yet rigged**. Precise mask paths and pivots still need to be authored against the actual contours. Do not mark M2 complete until the neutral-pose reconstruction and animation tests pass.
