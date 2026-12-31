@@ -148,3 +148,21 @@ The upper-right limb is the better first candidate for further contour study: it
 ### Acceptance gate
 
 The current review does not deliver a production-ready mask. It establishes that the lower-left limb is a poor first candidate and that the upper-right limb should be inspected first. No limb animation is approved until the extracted layer and holdout reconstruct the source without visible gaps, doubled strokes, or lost cross-hatching.
+
+
+## Upper-right limb contour study
+
+A translucent review overlay was authored against the white-background render at the SVG's native coordinate dimensions. It identifies a provisional extraction envelope around the striped forelimb extending toward the upper-right paw.
+
+Review result: **not approved as a production mask**.
+
+- The shoulder/root is interwoven with the mane and torso linework.
+- The visible limb contour and paw/claw strokes are not cleanly represented by a simple polygon.
+- The current overlay is a rough envelope and does not establish a closed contour around every claw stroke.
+- A rectangular or polygonal crop would include unrelated mane/body marks or omit parts of the paw.
+
+This confirms that the limb needs a hand-traced SVG path mask (or an authored raster alpha mask) rather than a coarse polygon. Keep this overlay as a review artifact only; do not use it in the rendered composition.
+
+### Decision gate
+
+No production mask, holdout patch, or animated limb has been added. The next valid step is contour authoring at high zoom with the original SVG visible underneath, tracing the limb silhouette and a hidden shoulder overlap. If the shoulder cannot be separated without cutting through essential mane strokes, keep this limb static and select another animation strategy (camera movement, body parallax, head/mane micro-motion) rather than damaging the source illustration.
