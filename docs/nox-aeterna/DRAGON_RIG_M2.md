@@ -97,6 +97,32 @@ Approximate envelopes below are expressed in the original SVG viewBox coordinate
 
 The bounding envelopes above are deliberately not presented as finished masks. The source's dominant compound path still requires contour-level segmentation and overlap design. Its 725 subpaths should be inventoried by rendered position and connected visual role; do not split by index alone.
 
+
+## Compound-path inspection findings
+
+The dominant path was split at its 725 SVG moveto subpaths and rendered as an inspection colormap, then selected subpaths were rendered independently against the source silhouette.
+
+Confirmed observations:
+
+- Subpath index 0 is a near-complete solid dragon silhouette spanning almost the entire illustration. It includes the head, coiled torso, and all four legs in one connected base shape. It is not a rig part.
+- Subpath index 55 is a large, separate interior body/scale mass in the central coil. It is a visual detail layer, not a complete torso segment or an independent deformable limb.
+- Several other large-area subpaths (including indices 24, 23, 30, 35, and 37) resolve to small isolated fragments or narrow detail strokes when rendered independently. Their index numbers do not correspond to anatomical parts.
+- The remaining path elements are also mostly independent detail shapes; their existence does not provide clean anatomical separation of the main silhouette.
+
+### Consequence for the rig
+
+Do **not** build a skeleton by assigning the 725 subpaths to bones. The legs are fused into the base silhouette, and the torso is a continuous coil. A useful moving rig requires newly authored masks and overlap artwork on top of the preserved source:
+
+1. Keep the original SVG as the immutable reference layer.
+2. Trace a separate silhouette mask for each leg, following the actual contour and extending beneath the torso to create a hidden overlap.
+3. Create a matching body holdout/patch to cover the gap left by each extracted limb.
+4. Repeat for the head only after the limb extraction method is proven.
+5. Keep the torso static for the first rig test; any deformation is a later experiment on a duplicate layer.
+
+### Current decision
+
+No rig component is approved for animation yet. The subpath inspection proves that index-based extraction is unsafe; it does not prove that clean masks have been authored. The next implementation artifact must be a neutral-pose mask prototype for **one** leg, rendered over the original at full resolution and compared pixel-for-pixel. Do not proceed to all four legs until that test has no visible seams or missing engraving.
+
 ## Current status
 
 The source artwork is now understood visually, but it is **not yet rigged**. Precise mask paths and pivots still need to be authored against the actual contours. Do not mark M2 complete until the neutral-pose reconstruction and animation tests pass.
