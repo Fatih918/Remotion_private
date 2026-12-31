@@ -16,6 +16,7 @@ import type { MarketingVideoProps } from "./schemas/marketing";
 import { EARTH_STOPS_ROTATING_DURATION, EARTH_STOPS_ROTATING_FPS, EarthStopsRotating } from "./compositions/EarthStopsRotating";
 import { KING_QUEEN_DURATION, KingQueenMusicVideo } from "./compositions/KingQueenMusicVideo";
 import { FLAT_EARTH_DURATION, FLAT_EARTH_FPS, FlatEarthWhatIf } from "./compositions/FlatEarthWhatIf";
+import { NOX_AETERNA_DURATION, NOX_AETERNA_FPS, NoxAeterna } from "./compositions/NoxAeterna";
 
 const VOICEOVER_FPS = 30;
 
@@ -126,6 +127,14 @@ export const RemotionRoot: React.FC = () => {
         fps={30}
         width={1920}
         height={1080}
+      />
+      <Composition
+        id="NoxAeterna"
+        component={NoxAeterna}
+        durationInFrames={NOX_AETERNA_DURATION}
+        fps={NOX_AETERNA_FPS}
+        width={1080}
+        height={1920}
       />
       <Folder name="Elements">
         <Composition
