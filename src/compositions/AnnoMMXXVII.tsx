@@ -24,12 +24,14 @@ const clamp = {
 };
 
 const fade = (frame: number, start: number, end: number, fadeIn = 18, fadeOut = 18) =>
-  interpolate(
-    frame,
-    [start, start + fadeIn, end - fadeOut, end],
-    [0, 1, 1, 0],
-    clamp,
-  );
+  fadeOut <= 0
+    ? interpolate(frame, [start, start + fadeIn, end], [0, 1, 1], clamp)
+    : interpolate(
+        frame,
+        [start, start + fadeIn, end - fadeOut, end],
+        [0, 1, 1, 0],
+        clamp,
+      );
 
 const Parchment: React.FC = () => {
   const frame = useCurrentFrame();
