@@ -16,7 +16,7 @@ The original silhouette, proportions, face, whiskers, mane, legs, and cross-hatc
 - The remaining 35 paths are smaller detail paths.
 - There are no semantic IDs identifying head, body, whiskers, mane, or legs.
 
-The path count cannot be treated as a list of body parts. The main path visually combines large portions of the dragon illustration and its engraving strokes.
+The path count cannot be treated as a list of body parts. The main path visually combines large portions of the dragon illustration and its engraving strokes. A further syntax inspection found 725 absolute `M` subpath starts inside that first compound path. This is a useful lead: some linework may be separable at subpath level, but those 725 subpaths are still not semantic body parts and must be mapped visually before extraction.
 
 ## Proposed semantic rig
 
@@ -95,7 +95,7 @@ Approximate envelopes below are expressed in the original SVG viewBox coordinate
 4. Isolate the terminal tail/plume last; its relation to the upper coil must be checked at full resolution.
 5. Compare the neutral reconstruction against the original with a difference image. Any missing strokes, doubled strokes, or silhouette drift is a failure.
 
-The bounding envelopes above are deliberately not presented as finished masks. The source's dominant compound path still requires contour-level segmentation and overlap design.
+The bounding envelopes above are deliberately not presented as finished masks. The source's dominant compound path still requires contour-level segmentation and overlap design. Its 725 subpaths should be inventoried by rendered position and connected visual role; do not split by index alone.
 
 ## Current status
 
