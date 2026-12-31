@@ -126,3 +126,25 @@ No rig component is approved for animation yet. The subpath inspection proves th
 ## Current status
 
 The source artwork is now understood visually, but it is **not yet rigged**. Precise mask paths and pivots still need to be authored against the actual contours. Do not mark M2 complete until the neutral-pose reconstruction and animation tests pass.
+
+
+## First limb mask feasibility review
+
+A coordinate-space review overlay was drawn for the lower-left limb candidate. It is **rejected as the first extraction target**.
+
+Reason: its shoulder boundary visually merges into the lower coil's cross-hatched body mass. A simple closed mask would either cut away body engraving or leave a visible seam. The overlap patch required to hide the original limb would also erase part of the coil. The overlay is therefore a review aid, not an approved mask.
+
+The upper-right limb is the better first candidate for further contour study: its forearm and claw silhouette are more clearly separated from the surrounding negative space, and its scale bands are visually distinct. Its shoulder still merges into the body, so extraction must terminate at a carefully chosen hidden overlap line rather than attempting to separate the whole limb.
+
+### Updated order
+
+1. Study the upper-right limb at full SVG resolution and mark a proposed shoulder cut line.
+2. Create a contour mask that includes the complete visible forearm and claw assembly, with a small hidden overlap into the body.
+3. Keep the original limb underneath for the neutral-pose comparison; do not erase or move the original artwork yet.
+4. Render the extracted duplicate as a separate layer and verify its contour coverage.
+5. Only after that passes, design the body holdout patch and test a minimal transform.
+6. Return to the lower-left limb only after a robust overlap technique exists.
+
+### Acceptance gate
+
+The current review does not deliver a production-ready mask. It establishes that the lower-left limb is a poor first candidate and that the upper-right limb should be inspected first. No limb animation is approved until the extracted layer and holdout reconstruct the source without visible gaps, doubled strokes, or lost cross-hatching.
